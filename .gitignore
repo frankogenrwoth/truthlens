@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual environment
+venv/
+.venv/
+env/
+
+# Environment variables
+.env
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Data (do not commit restricted data)
+data/
+*.db
+*.sqlite3
+
+# Logs
+*.log
+logs/
+
+# Vector store
+data/vectorstore/
+
+# Coverage
+.coverage
+htmlcov/
+.coverage.*
+
+# pytest
+.pytest_cache/
+
+# Jupyter
+.ipynb_checkpoints/
