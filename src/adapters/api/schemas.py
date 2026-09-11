@@ -1,0 +1,53 @@
+"""HTTP request/response DTOs for the TruthLens API.
+
+These are *presentation* models, deliberately separate from the domain
+models. They define the public JSON contract of the API and are mapped
+to/from domain objects by the router when the application layer is
+implemented.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from pydantic import BaseModel, Field
+
+
+class CreateInvestigationRequest(BaseModel):
+    """Body for POST /investigations — accepts a factual claim."""
+
+    claim: str = Field(min_length=1, max_length=5000, description="Factual claim to verify")
+
+
+class SourceRefResponse(BaseModel):
+    """A citation shown to the client (subset of domain.SourceReference)."""
+
+    title: str
+    url: str | None = None
+    source_type: str
+    provenance: str = ""
+
+
+class VerdictResponse(BaseModel):
+    """The bounded, explainable assessment of a claim."""
+
+    category: str | None = None
+    confidence: float | None = None
+    explanation: str | None = None
+    citations: list[SourceRefResponse] = Field(default_factory=list)
+
+
+class InvestigationResponse(BaseModel):
+    """The public representation of an investigation.
+
+    Mirrors `domain.Investigation`. Once the domain layer exists, this
+    is produced via `InvestigationResponse.from_domain(...)`.
+    """
+
+    id: str
+    claim: str
+    status: str
+    steps_taken: int = 0
+    verdict: VerdictResponse | None = None
+    created_at: datetime
+    completed_at: datetime | None = None

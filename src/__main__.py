@@ -1,4 +1,6 @@
-"""Allows `python -m src` to invoke the CLI."""
-from .main import main
+"""Allows `python -m src` to invoke the CLI (or `python -m src --serve`)."""
+import sys
 
-main()
+from src.main import main
+
+main(sys.argv[1:])
