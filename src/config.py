@@ -35,8 +35,10 @@ class Settings:
     log_level: str = "INFO"
     cors_origins: list[str] = field(default_factory=lambda: ["http://localhost:3000"])
 
-    openai_api_key: str = ""
-    model_name: str = "gpt-4o-mini"
+    llm_provider: str = "mock"
+    llm_api_key: str = ""
+    llm_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    model_name: str = "gemini-1.5-flash"
     model_temperature: float = 0.1
     model_max_tokens: int = 1024
 
@@ -81,14 +83,29 @@ def load_settings(env_file: Path | str | None = None) -> Settings:
             parsed = [item.strip() for item in value.split(",") if item.strip()]
         return [str(item) for item in parsed]
 
+    api_key = (
+        os.getenv("LLM_API_KEY")
+        or os.getenv("GEMINI_API_KEY")
+        or os.getenv("OPENAI_API_KEY")
+        or ""
+    )
+    provider = os.getenv("LLM_PROVIDER", "openai").strip().lower()
+    if provider != "mock" and not api_key:
+        provider = "mock"  # offline fallback when no key is configured
+
     return Settings(
         app_env=os.getenv("APP_ENV", "development"),
         app_host=os.getenv("APP_HOST", "0.0.0.0"),
         app_port=_int(os.getenv("APP_PORT"), 8000),
         log_level=os.getenv("LOG_LEVEL", "INFO"),
         cors_origins=_list(os.getenv("CORS_ORIGINS"), ["http://localhost:3000"]),
-        openai_api_key=os.getenv("OPENAI_API_KEY", ""),
-        model_name=os.getenv("MODEL_NAME", "gpt-4o-mini"),
+        llm_provider=provider,
+        llm_api_key=api_key,
+        llm_base_url=os.getenv(
+            "LLM_BASE_URL",
+            "https://generativelanguage.googleapis.com/v1beta/openai/",
+        ),
+        model_name=os.getenv("MODEL_NAME", "gemini-1.5-flash"),
         model_temperature=_float(os.getenv("MODEL_TEMPERATURE"), 0.1),
         model_max_tokens=_int(os.getenv("MODEL_MAX_TOKENS"), 1024),
         tavily_api_key=os.getenv("TAVILY_API_KEY", ""),

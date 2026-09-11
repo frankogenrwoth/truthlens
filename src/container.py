@@ -14,6 +14,10 @@ from __future__ import annotations
 from dependency_injector import containers, providers
 
 from src.config import Settings
+from src.infrastructure.llm_client import (
+    MockLLMClient,
+    OpenAICompatibleLLMClient,
+)
 
 
 class Container(containers.DeclarativeContainer):
@@ -21,9 +25,22 @@ class Container(containers.DeclarativeContainer):
 
     settings = providers.Dependency(instance_of=Settings)
 
-    # --- Ports / infrastructure (concrete implementations, later weeks) ---
-    # TODO(week 2): llm = providers.Singleton(OpenAILLMClient, ...)
-    llm = providers.Object(None)
+    # --- Ports / infrastructure (concrete implementations) ---
+    llm = providers.Selector(
+        settings.provided.llm_provider,
+        openai=providers.Singleton(
+            OpenAICompatibleLLMClient,
+            model=settings.provided.model_name,
+            api_key=settings.provided.llm_api_key,
+            base_url=settings.provided.llm_base_url,
+            temperature=settings.provided.model_temperature,
+            max_tokens=settings.provided.model_max_tokens,
+        ),
+        mock=providers.Singleton(
+            MockLLMClient,
+            model=settings.provided.model_name,
+        ),
+    )
     # TODO(week 3): search / corpus
     search = providers.Object(None)
     corpus = providers.Object(None)

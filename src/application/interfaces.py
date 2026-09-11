@@ -1,2 +1,42 @@
-"""Abstract ports — LLMPort, SearchPort, CorpusPort, InvestigationStore.
+"""Abstract ports — the contracts infrastructure must satisfy.
+
+The application layer depends on these `Protocol`s, never on concrete
+implementations. Infrastructure modules implement them; the container
+decides which implementation to inject.
 """
+
+from __future__ import annotations
+
+from typing import Protocol, TypeVar, runtime_checkable
+
+T = TypeVar("T")
+
+Message = dict[str, str]
+
+
+@runtime_checkable
+class LLMPort(Protocol):
+    """Port for any chat-capable language-model client.
+
+    Implementations are provider-agnostic: the OpenAI-compatible client
+    talks to Gemini through the OpenAI interface — the rest of the
+    application never sees which provider is behind the port.
+    """
+
+    model: str
+
+    def complete_text(
+        self,
+        messages: list[Message],
+        *,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+    ) -> str: ...
+
+    def complete_structured(
+        self,
+        messages: list[Message],
+        response_model: type[T],
+        *,
+        temperature: float | None = None,
+    ) -> T: ...
