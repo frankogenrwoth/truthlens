@@ -89,7 +89,7 @@ def load_settings(env_file: Path | str | None = None) -> Settings:
         or os.getenv("OPENAI_API_KEY")
         or ""
     )
-    provider = os.getenv("LLM_PROVIDER", "openai").strip().lower()
+    provider = os.getenv("LLM_PROVIDER", "gemini").strip().lower()
     if provider != "mock" and not api_key:
         provider = "mock"  # offline fallback when no key is configured
 

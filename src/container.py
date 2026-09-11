@@ -28,7 +28,7 @@ class Container(containers.DeclarativeContainer):
     # --- Ports / infrastructure (concrete implementations) ---
     llm = providers.Selector(
         settings.provided.llm_provider,
-        openai=providers.Singleton(
+        gemini=providers.Singleton(
             GeminiLLMClient,
             model=settings.provided.model_name,
             api_key=settings.provided.llm_api_key,
