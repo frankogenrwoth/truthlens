@@ -15,8 +15,8 @@ from dependency_injector import containers, providers
 
 from src.config import Settings
 from src.infrastructure.llm_client import (
+    GeminiLLMClient,
     MockLLMClient,
-    OpenAICompatibleLLMClient,
 )
 
 
@@ -29,7 +29,7 @@ class Container(containers.DeclarativeContainer):
     llm = providers.Selector(
         settings.provided.llm_provider,
         openai=providers.Singleton(
-            OpenAICompatibleLLMClient,
+            GeminiLLMClient,
             model=settings.provided.model_name,
             api_key=settings.provided.llm_api_key,
             base_url=settings.provided.llm_base_url,

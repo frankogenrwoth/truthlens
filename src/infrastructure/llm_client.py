@@ -1,8 +1,7 @@
 """Concrete LLMPort implementations.
 
-- `OpenAICompatibleLLMClient` — uses the official OpenAI SDK against any
-  OpenAI-compatible endpoint. The default endpoint is Google Gemini, served
-  through its OpenAI-compatibility layer, so the provider is swappable
+- `GeminiLLMClient` — uses the official OpenAI SDK against the Google
+  Gemini OpenAI-compatibility endpoint, so the provider is swappable
   without touching application code.
 - `MockLLMClient` — fully offline, deterministic client for development
   and tests (used when no API key is configured).
@@ -22,10 +21,10 @@ T = TypeVar("T")
 DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 
 
-class OpenAICompatibleLLMClient:
-    """LLMPort built on the OpenAI SDK pointed at an OpenAI-compatible host.
+class GeminiLLMClient:
+    """LLMPort built on the OpenAI SDK pointed at Gemini's OpenAI-compat host.
 
-    Example wire-up (Gemini under the hood):
+    Example wire-up:
 
         client = OpenAI(api_key="<GEMINI key>",
                         base_url=DEFAULT_GEMINI_BASE_URL)
@@ -44,7 +43,7 @@ class OpenAICompatibleLLMClient:
         from openai import OpenAI
 
         if not api_key:
-            raise ValueError("api_key is required to initialise OpenAICompatibleLLMClient")
+            raise ValueError("api_key is required to initialise GeminiLLMClient")
 
         self.model = model
         self._temperature = temperature
