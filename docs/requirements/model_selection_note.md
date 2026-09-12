@@ -1,12 +1,12 @@
 # Model Selection Note — TruthLens
 
-**Model:** Google **Gemini 2.5 Flash** (`gemini-2.5-flash`)
+**Model:** Google **Gemini 3.5 Flash Lite** (`gemini-3.5-flash-lite`)
 **Served via:** OpenAI-compatible interface at `https://generativelanguage.googleapis.com/v1beta/openai/`, called through the `openai` SDK (`langchain-openai` already a dependency). The native Gemini SDK is not used.
 **Assessment date:** Week 2 (BSE4104 deliverable)
 
 ## Decision
 
-Gemini 2.5 Flash is a strong price-performance model with reasoning ability and a 1M-token context window, and it is essentially free on the Gemini free tier. TruthLens accesses it through Google's OpenAI-compatible endpoint so the app reuses the `openai`/`langchain-openai` stack already installed, stays testable with an offline mock client, and remains portable to other OpenAI-compatible providers if needed.
+Gemini 3.5 Flash Lite is a strong price-performance model with reasoning ability and a large context window, and it is essentially free on the Gemini free tier. TruthLens accesses it through Google's OpenAI-compatible endpoint so the app reuses the `openai`/`langchain-openai` stack already installed, stays testable with an offline mock client, and remains portable to other OpenAI-compatible providers if needed.
 
 ## 1. Capability
 
@@ -41,7 +41,7 @@ Request count is the binding constraint, so rate limiting and `429` handling dri
 ## 5. Access
 
 - Free API key from Google AI Studio; permanent, no credit card, no institutional infrastructure; reachable from Uganda.
-- Config via `.env`: `LLM_BASE_URL`, `GEMINI_API_KEY`, `MODEL_NAME=gemini-2.5-flash` (already modelled in `.env.example`).
+- Config via `.env`: `LLM_BASE_URL`, `GEMINI_API_KEY`, `MODEL_NAME=gemini-3.5-flash-lite` (already modelled in `.env.example`).
 - Offline `mock` client is the fallback when no key is set — keeps CI/dev deterministic.
 
 ## Rate-limit management
