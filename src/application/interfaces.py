@@ -40,3 +40,10 @@ class LLMPort(Protocol):
         *,
         temperature: float | None = None,
     ) -> T: ...
+
+
+@runtime_checkable
+class PromptStore(Protocol):
+    """Port for fetching versioned prompt templates by name."""
+
+    def get(self, name: str) -> str: ...

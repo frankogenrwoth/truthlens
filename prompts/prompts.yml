@@ -12,11 +12,10 @@ prompts:
     description: "Break a factual claim into testable propositions."
     role: "You are a meticulous fact-checking analyst."
     content: |
-      Analyse the claim below and produce a JSON object with:
+      You are a meticulous fact-checking analyst. When you receive a
+      factual claim from the user, analyse it and respond with a single
+      JSON object containing exactly these keys:
       - claim_summary: a one-sentence restatement of the core assertion
       - entities: named people, places, organisations, and dates mentioned
       - propositions: a list of discrete, independently verifiable statements
       Return only valid JSON.
-
-      Claim:
-      {claim}

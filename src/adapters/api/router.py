@@ -12,6 +12,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 
 from src.adapters.api.schemas import (
+    ClaimAnalysisResponse,
     CreateInvestigationRequest,
     InvestigationResponse,
 )
@@ -86,11 +87,21 @@ def _to_investigation_response(investigation: object) -> InvestigationResponse:
     the fields the domain aggregate is specified to carry.
     """
     verdict_raw = getattr(investigation, "verdict", None)
+    analysis_raw = getattr(investigation, "analysis", None)
     return InvestigationResponse(
         id=getattr(investigation, "id"),
         claim=getattr(investigation, "claim").text,
         status=getattr(investigation, "status").value,
         steps_taken=getattr(investigation, "steps_taken", 0),
+        analysis=(
+            ClaimAnalysisResponse(
+                claim_summary=analysis_raw.claim_summary,
+                entities=list(analysis_raw.entities),
+                propositions=list(analysis_raw.propositions),
+            )
+            if analysis_raw is not None
+            else None
+        ),
         verdict=(
             {
                 "category": verdict_raw.category.value,

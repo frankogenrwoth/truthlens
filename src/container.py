@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from dependency_injector import containers, providers
 
+from src.application.interactors import InvestigationService
 from src.config import Settings
 from src.infrastructure.llm_client import (
     GeminiLLMClient,
@@ -52,8 +53,10 @@ class Container(containers.DeclarativeContainer):
     store = providers.Object(None)
 
     # --- Use cases ---
-    # TODO(week 2-5): service = providers.Singleton(InvestigationService,
-    #     llm=llm, search=search, corpus=corpus, store=store)
-    service = providers.Object(None)
+    service = providers.Singleton(
+        InvestigationService,
+        llm=llm,
+        prompts=prompt_loader,
+    )
     # TODO(week 5): graph = providers.Singleton(build_agent_graph, ...)
     graph = providers.Object(None)

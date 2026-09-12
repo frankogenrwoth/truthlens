@@ -12,6 +12,8 @@ concrete objects (the "composition root").
 from __future__ import annotations
 
 import argparse
+import dataclasses
+import json
 import sys
 
 from fastapi import FastAPI
@@ -96,7 +98,7 @@ def main(argv: list[str] | None = None) -> None:
               file=sys.stderr)
         sys.exit(1)
     result = container.service().execute(args.claim)
-    print(result.model_dump_json(indent=2))
+    print(json.dumps(dataclasses.asdict(result), indent=2, default=str))
 
 
 if __name__ == "__main__":  # pragma: no cover

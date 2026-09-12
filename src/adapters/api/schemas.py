@@ -37,6 +37,14 @@ class VerdictResponse(BaseModel):
     citations: list[SourceRefResponse] = Field(default_factory=list)
 
 
+class ClaimAnalysisResponse(BaseModel):
+    """The model's structured analysis of the submitted claim."""
+
+    claim_summary: str = ""
+    entities: list[str] = Field(default_factory=list)
+    propositions: list[str] = Field(default_factory=list)
+
+
 class InvestigationResponse(BaseModel):
     """The public representation of an investigation.
 
@@ -49,5 +57,6 @@ class InvestigationResponse(BaseModel):
     status: str
     steps_taken: int = 0
     verdict: VerdictResponse | None = None
+    analysis: ClaimAnalysisResponse | None = None
     created_at: datetime
     completed_at: datetime | None = None
