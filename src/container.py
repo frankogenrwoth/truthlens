@@ -18,6 +18,7 @@ from src.infrastructure.llm_client import (
     GeminiLLMClient,
     MockLLMClient,
 )
+from src.infrastructure.prompt_loader import PromptLoader
 
 
 class Container(containers.DeclarativeContainer):
@@ -44,6 +45,9 @@ class Container(containers.DeclarativeContainer):
     # TODO(week 3): search / corpus
     search = providers.Object(None)
     corpus = providers.Object(None)
+
+    # --- Prompts ---
+    prompt_loader = providers.Singleton(PromptLoader)
     # TODO(week 6): store = providers.Singleton(SQLiteInvestigationStore, ...)
     store = providers.Object(None)
 

@@ -1,0 +1,22 @@
+# ==================================================
+# TruthLens Prompt Registry
+# ==================================================
+# Versioned, name-keyed prompt templates loaded by
+# src/infrastructure/prompt_loader.py. The VERSION key
+# at the top is required and acknowledged by the loader.
+
+VERSION: 0.0.1
+
+prompts:
+  claim_analyzer:
+    description: "Break a factual claim into testable propositions."
+    role: "You are a meticulous fact-checking analyst."
+    content: |
+      Analyse the claim below and produce a JSON object with:
+      - claim_summary: a one-sentence restatement of the core assertion
+      - entities: named people, places, organisations, and dates mentioned
+      - propositions: a list of discrete, independently verifiable statements
+      Return only valid JSON.
+
+      Claim:
+      {claim}

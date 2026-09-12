@@ -38,7 +38,7 @@ class Settings:
     llm_provider: str = "mock"
     llm_api_key: str = ""
     llm_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
-    model_name: str = "gemini-1.5-flash"
+    model_name: str = "gemini-3.5-flash-lite"
     model_temperature: float = 0.1
     model_max_tokens: int = 1024
 
@@ -105,7 +105,7 @@ def load_settings(env_file: Path | str | None = None) -> Settings:
             "LLM_BASE_URL",
             "https://generativelanguage.googleapis.com/v1beta/openai/",
         ),
-        model_name=os.getenv("MODEL_NAME", "gemini-1.5-flash"),
+        model_name=os.getenv("MODEL_NAME", "gemini-3.5-flash-lite"),
         model_temperature=_float(os.getenv("MODEL_TEMPERATURE"), 0.1),
         model_max_tokens=_int(os.getenv("MODEL_MAX_TOKENS"), 1024),
         tavily_api_key=os.getenv("TAVILY_API_KEY", ""),
