@@ -15,6 +15,10 @@ from dependency_injector import containers, providers
 
 from src.application.interactors import InvestigationService
 from src.config import Settings
+from src.infrastructure.embedding_client import (
+    GeminiEmbeddingClient,
+    MockEmbeddingClient,
+)
 from src.infrastructure.llm_client import (
     GeminiLLMClient,
     MockLLMClient,
@@ -46,6 +50,22 @@ class Container(containers.DeclarativeContainer):
     # TODO(week 3): search / corpus
     search = providers.Object(None)
     corpus = providers.Object(None)
+
+    embeddings = providers.Selector(
+        settings.provided.embedding_provider,
+        gemini=providers.Singleton(
+            GeminiEmbeddingClient,
+            model=settings.provided.embedding_model,
+            api_key=settings.provided.llm_api_key,
+            base_url=settings.provided.llm_base_url,
+            dimensions=settings.provided.embedding_dimensions,
+        ),
+        mock=providers.Singleton(
+            MockEmbeddingClient,
+            model="mock-embedding",
+            dimensions=settings.provided.embedding_dimensions,
+        ),
+    )
 
     # --- Prompts ---
     prompt_loader = providers.Singleton(PromptLoader)
