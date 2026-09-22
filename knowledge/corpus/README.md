@@ -1,9 +1,9 @@
-# Provisional Corpus for Week 3
+# TruthLens Corpus
 
-This corpus is a temporary, team-approved fallback while the final corpus owner is unavailable.
+This corpus is the approved evidence base for the TruthLens claim-verification system.
 
-Status: provisional
-Purpose: support Week 3 RAG implementation and evaluation
+Status: active
+Purpose: support grounding, retrieval, and evaluation for claim checking and misinformation analysis
 Use: internal capstone development only
 
 Rules:
@@ -11,4 +11,10 @@ Rules:
 - use only public or team-approved reference material
 - record provenance for every source
 - clearly label any fact that is approximate or uncertain
-- replace this corpus with the final approved corpus once available
+- keep the source-of-truth metadata in the CSV register and update the local files as needed
+
+Source of truth:
+
+- [Corpus_Source_Register.csv](Corpus_Source_Register.csv)
+
+The csv register tracks the approved sources, metadata, credibility tier, corpus area, and retrieval purpose for each document. Placeholder source summaries have been removed and replaced with the actual source inventory now used by the project.
