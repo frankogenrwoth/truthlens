@@ -103,7 +103,7 @@ The RAG (Retrieval-Augmented Generation) tool provides access to TruthLens's con
 
 **Corpus:** A curated set of approximately 10–50 publicly available or team-created documents. Each document includes provenance metadata.
 
-**Technologies:** ChromaDB or FAISS for vector storage, sentence-transformer embeddings
+**Technologies:** ChromaDB or FAISS for vector storage, Google Gemini Embedding 2 (`gemini-embedding-2`) embeddings
 
 The RAG tool is an internal tool with no external network access. It operates entirely on the pre-ingested controlled corpus.
 
@@ -341,7 +341,7 @@ The data flows through the system in the following sequence:
 | Backend API | Python, FastAPI, Uvicorn |
 | Foundation Model | OpenAI or Anthropic (to be selected) |
 | Vector Store | ChromaDB or FAISS |
-| Embeddings | Sentence-transformer model |
+| Embeddings | Gemini Embedding 2 (`gemini-embedding-2`) |
 | Web Search | Tavily API |
 | Memory Storage | SQLite or JSON |
 | Frontend | HTML/CSS/JavaScript (or React) |
