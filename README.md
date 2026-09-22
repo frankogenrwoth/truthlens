@@ -25,7 +25,8 @@ Rather than presenting claims as simply "true" or "false," TruthLens classifies 
 ## Tech Stack
 
 - **Backend:** Python, FastAPI
-- **AI/ML:** Foundation model (OpenAI/Anthropic), RAG pipeline
+- **AI/ML:** Google Gemini (via OpenAI-compatible API), RAG pipeline
+- **Embeddings:** Gemini Embedding 2 (`gemini-embedding-2`)
 - **Vector Store:** ChromaDB / FAISS (TBD)
 - **External APIs:** Tavily (web search), X API (social media)
 - **Task Management:** ClickUp

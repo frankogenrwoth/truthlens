@@ -42,6 +42,10 @@ class Settings:
     model_temperature: float = 0.1
     model_max_tokens: int = 1024
 
+    embedding_provider: str = "mock"
+    embedding_model: str = "gemini-embedding-2"
+    embedding_dimensions: int = 3072
+
     tavily_api_key: str = ""
 
     max_iterations: int = 5
@@ -108,6 +112,9 @@ def load_settings(env_file: Path | str | None = None) -> Settings:
         model_name=os.getenv("MODEL_NAME", "gemini-3.5-flash-lite"),
         model_temperature=_float(os.getenv("MODEL_TEMPERATURE"), 0.1),
         model_max_tokens=_int(os.getenv("MODEL_MAX_TOKENS"), 1024),
+        embedding_provider=provider,
+        embedding_model=os.getenv("EMBEDDING_MODEL", "gemini-embedding-2"),
+        embedding_dimensions=_int(os.getenv("EMBEDDING_DIMENSIONS"), 3072),
         tavily_api_key=os.getenv("TAVILY_API_KEY", ""),
         max_iterations=_int(os.getenv("MAX_ITERATIONS"), 5),
         max_search_queries=_int(os.getenv("MAX_SEARCH_QUERIES"), 3),
