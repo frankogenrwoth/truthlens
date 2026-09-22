@@ -1,20 +1,20 @@
-# Corpus
+# TruthLens Corpus
 
-Default drop-in location for the controlled knowledge base (Task 11.2:
-"Collect and organize corpus").
+This corpus is the approved evidence base for the TruthLens claim-verification system.
 
-## Layout
+Status: active
+Purpose: support grounding, retrieval, and evaluation for claim checking and misinformation analysis
+Use: internal capstone development only
 
-- Place source documents as markdown files here, organised into topic
-  subdirectories if it helps. Subdirectories are walked recursively.
-- The indexer (`scripts/index_corpus.py`, Task 12.3) treats every `*.md`
-  file under this directory as one source document. Relative paths are the
-  `source` identifiers recorded in `embeddings.db`.
-- A sample set of documents lives here so `python scripts/index_corpus.py --mock`
-  can be smoke-tested end-to-end; delete them when the real corpus lands.
+Rules:
 
-## Conventions
+- use only public or team-approved reference material
+- record provenance for every source
+- clearly label any fact that is approximate or uncertain
+- keep the source-of-truth metadata in the CSV register and update the local files as needed
 
-- Keep documents public / team-authored (see `docs/capstone_task_breakdown.md`
-  Task 11.5 and the knowledge register).
-- Track per-document provenance in the Corpus/Source register (Task 11.4).
+Source of truth:
+
+- [Corpus_Source_Register.csv](Corpus_Source_Register.csv)
+
+The csv register tracks the approved sources, metadata, credibility tier, corpus area, and retrieval purpose for each document. Placeholder source summaries have been removed and replaced with the actual source inventory now used by the project.
