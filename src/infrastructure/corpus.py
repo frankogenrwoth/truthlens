@@ -12,6 +12,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from src.utils.metadata import NON_SOURCE_FILES, strip_metadata
+
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_CORPUS_DIR = ROOT_DIR / "knowledge" / "corpus"
 STOP_WORDS = {
@@ -64,9 +66,7 @@ class SimpleCorpusRetriever:
             files.extend(sorted(corpus_dir.glob("*.txt")))
 
         # Exclude README and source register from retrieval results.
-        files = [
-            path for path in files if path.name not in {"README.md", "source_register.md"}
-        ]
+        files = [path for path in files if path.name not in NON_SOURCE_FILES]
 
         if not files:
             return [
@@ -80,7 +80,7 @@ class SimpleCorpusRetriever:
 
         documents: list[dict[str, Any]] = []
         for file_path in files:
-            text = file_path.read_text(encoding="utf-8")
+            text = strip_metadata(file_path.read_text(encoding="utf-8"))
             if not text.strip():
                 continue
             documents.append(
