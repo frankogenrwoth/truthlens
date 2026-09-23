@@ -96,6 +96,40 @@ python -m src "Uganda is one of the largest coffee producers in Africa"
 python -m src --serve --reload
 ```
 
+## Contributing
+
+Thanks for contributing! This project follows a feature-branch workflow with pull requests. All work lands on the `develop` branch and is reviewed before merging.
+
+```bash
+# 1. Clone the repository
+git clone https://github.com/frankogenrwoth/truthlens.git
+cd truthlens
+
+# 2. Sync develop and create a feature branch
+git checkout develop
+git pull origin develop
+git checkout -b feature/your-feature-name
+
+# 3. Work, staging only the files you intend to commit
+git add <files>
+git commit -m "Describe what and why"
+
+# 4. Push the branch and open a pull request into develop
+git push -u origin feature/your-feature-name
+```
+
+Then open a PR on GitHub: **Pull requests → New pull request → compare `feature/your-feature-name` into `develop`**. In the PR description, summarize the change, why, and any testing done.
+
+Guidelines:
+
+- Keep commits small and focused; one logical change per commit.
+- Follow the existing project structure and conventions (see `src/` layering and `docs/architecture`).
+- Test your change locally before opening a PR (mock mode is your friend).
+- Never commit secrets or `.env` files.
+- Push frequently and update the PR description as the branch evolves.
+
+Branch naming: use `feature/...` for new work, and `fix/...` for bug fixes.
+
 ## Team
 
 | Role | Member |
