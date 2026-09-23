@@ -14,6 +14,16 @@ class InvestigationStatus(str, enum.Enum):
     FAILED = "failed"
 
 
+class VerdictCategory(str, enum.Enum):
+    """Bounded, evidence-based assessment of a claim."""
+
+    SUPPORTED = "supported"
+    REFUTED = "refuted"
+    MIXED = "mixed"
+    OUTDATED = "outdated"
+    UNVERIFIED = "unverified"
+
+
 @dataclass(frozen=True)
 class Claim:
     """A factual claim submitted for verification."""
@@ -41,3 +51,34 @@ class Investigation:
     created_at: datetime
     completed_at: datetime | None = None
     analysis: ClaimAnalysis | None = None
+
+
+@dataclass(frozen=True)
+class EvidenceDocument:
+    """A retrieved document excerpt used to assess a claim."""
+
+    title: str
+    source: str
+    url: str | None = None
+    text: str = ""
+    score: float = 0.0
+
+
+@dataclass(frozen=True)
+class SourceReference:
+    """A citation shown to the client for a piece of evidence."""
+
+    title: str
+    url: str | None = None
+    source_type: str = "unknown"
+    provenance: str = ""
+
+
+@dataclass(frozen=True)
+class Verdict:
+    """The bounded, explainable assessment of a claim."""
+
+    category: VerdictCategory = VerdictCategory.UNVERIFIED
+    confidence: float | None = None
+    explanation: str = ""
+    citations: list[SourceReference] = field(default_factory=list)
