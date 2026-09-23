@@ -84,7 +84,9 @@ python scripts/index_corpus.py --mock     # offline, deterministic
 python scripts/index_corpus.py --force    # rebuild every embedding (after key/embedding-model changes)
 ```
 
-Sources optionally carry a `[{metadata ... }]` header (title, org, URL, tier, ...). It's stripped before indexing and stored with the embeddings so results trace back to their source — the indexer prompts for any missing required keys. See `knowledge/corpus/README.md`.
+Sources optionally carry a `[{metadata ... }]` header (title, org, URL, tier, ...). It's stripped before indexing and stored with the embeddings so results trace back to their source — the indexer prompts for any missing required keys. Converted sources under `knowledge/processed/` are grounded from `knowledge/corpus/Corpus_Source_Register.csv` instead (matched by filename prefix). See `knowledge/corpus/README.md`.
+
+By default the indexer scans the whole `knowledge/` tree (`corpus/` + `processed/`); `raw/` holds original html/pdf downloads with no markdown, so it is skipped.
 
 ### Run
 
