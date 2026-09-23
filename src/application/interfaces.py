@@ -7,11 +7,39 @@ decides which implementation to inject.
 
 from __future__ import annotations
 
-from typing import Protocol, TypeVar, runtime_checkable
+from pathlib import Path
+from typing import Any, Protocol, TypeVar, runtime_checkable
+
+from src.domain.models import CorpusDocument, Investigation
 
 T = TypeVar("T")
 
 Message = dict[str, str]
+
+# Metadata keys a corpus source must carry in its `[{metadata ... }]` header.
+# The indexer prompts for any of these that are missing (via MetadataPrompter).
+REQUIRED_METADATA_KEYS = (
+    "source_id",
+    "title",
+    "source_org",
+    "source_url",
+    "published",
+    "document_type",
+    "corpus_area",
+    "rag_role",
+)
+
+# Example values shown when prompting for a missing key.
+METADATA_KEY_HINTS = {
+    "source_id": "TL-100",
+    "title": "Coffee Exports in Uganda",
+    "source_org": "Uganda Coffee Development Authority",
+    "source_url": "https://...",
+    "published": "2026-06-30",
+    "document_type": "official notice",
+    "corpus_area": "education",
+    "rag_role": "current evidence",
+}
 
 
 @runtime_checkable
@@ -47,3 +75,100 @@ class PromptStore(Protocol):
     """Port for fetching versioned prompt templates by name."""
 
     def get(self, name: str) -> str: ...
+
+
+@runtime_checkable
+class ClaimAnalysisWorkflow(Protocol):
+    """Port for the claim-verification workflow executed by the agent.
+
+    Implementations (e.g. a LangGraph pipeline adapter) orchestrate the
+    investigation and return the completed `domain.Investigation`. The
+    application layer depends on this port and never on LangChain/LangGraph.
+    """
+
+    def run(self, claim: str) -> Investigation: ...
+
+
+@runtime_checkable
+class CorpusReader(Protocol):
+    """Port for discovering and reading corpus markdown sources."""
+
+    def discover(self, corpus_dir: Path) -> list[CorpusDocument]: ...
+
+    def save_metadata(
+        self, corpus_dir: Path, relative_path: str, metadata: dict[str, str]
+    ) -> str:
+        """Rewrite the source file's header with `metadata`; return new content."""
+        ...
+
+
+@runtime_checkable
+class MetadataPrompter(Protocol):
+    """Port for interactively collecting missing source metadata.
+
+    Indexing uses this to fill required metadata keys absent from a source's
+    `[{metadata ... }]` header. Implementations return the user's value, or an
+    empty string when the user declines (or the environment is non-interactive).
+    """
+
+    def prompt(self, source: str, key: str, hint: str = "") -> str: ...
+
+
+@runtime_checkable
+class Chunker(Protocol):
+    """Port for splitting source text into embeddable chunks."""
+
+    def chunk(self, text: str) -> list[str]: ...
+
+
+@runtime_checkable
+class Embedder(Protocol):
+    """Port for any model producing text embeddings.
+
+    Implementations expose the model name and dimensions they embed with so
+    the indexer can record and guard against embedding-space drift.
+    """
+
+    model: str
+    dimensions: int | None
+
+    def embed_many(self, texts: list[str]) -> list[list[float]]: ...
+
+
+@runtime_checkable
+class VectorStore(Protocol):
+    """Port for persisting chunk text + embeddings and index metadata.
+
+    Implementations are expected to be openable/closeable so the usecase can
+    bound the write transaction (e.g. `SqliteEmbeddingStore` as a context
+    manager).
+    """
+
+    def open(self) -> None: ...
+
+    def close(self) -> None: ...
+
+    def get_meta(self) -> dict[str, str]: ...
+
+    def file_hashes(self) -> dict[str, str]: ...
+
+    def replace_source(
+        self,
+        *,
+        source: str,
+        content_hash: str,
+        rows: list[dict[str, Any]],
+        model: str,
+        dimensions: int,
+        indexed_at: str,
+        metadata: dict[str, str],
+        original_text: str,
+    ) -> int: ...
+
+    def delete_sources_not_in(self, sources: set[str]) -> int: ...
+
+    def get_source(self, source: str) -> dict[str, Any] | None: ...
+
+    def set_meta(self, **values: Any) -> None: ...
+
+    def count(self) -> int: ...

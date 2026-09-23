@@ -1,3 +1,14 @@
+[{metadata
+source_id: coffee_exports
+title: Coffee Exports in Uganda
+source_org: Public reference summary for capstone demo
+source_url: https://example.org/coffee_exports
+published: 2026
+document_type: reference summary
+corpus_area: economy
+rag_role: current evidence
+}]
+
 # Coffee Exports in Uganda
 
 Uganda is one of the largest coffee producers in Africa. Coffee, together

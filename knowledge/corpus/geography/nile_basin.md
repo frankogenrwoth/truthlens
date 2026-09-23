@@ -1,3 +1,14 @@
+[{metadata
+source_id: nile_basin
+title: Lake Albert and the Nile Basin
+source_org: Public reference summary for capstone demo
+source_url: https://example.org/nile_basin
+published: 2026
+document_type: reference summary
+corpus_area: geography
+rag_role: current evidence
+}]
+
 # Lake Albert and the Nile Basin
 
 Lake Albert, in the western Rift Valley of East Africa, is fed primarily by
