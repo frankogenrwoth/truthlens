@@ -57,33 +57,80 @@ truthlens/
 
 ### Prerequisites
 
-- Python 3.11+
-- pip or poetry
+- Python 3.11+ (developed on 3.14)
+- A Gemini API key (optional — everything also runs offline with mock LLM + embeddings)
 
-### Installation
+### Setup
 
 ```bash
-# Clone the repository
-git clone <repo-url>
-cd truthlens
-
-# Create / enter the managed virtual environment (virtualenvwrapper)
-mkvirtualenv truthlens   # first time only
-workon truthlens
-
-# Install dependencies
+# 1. Create the virtual environment and install dependencies
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 
-# Set up environment variables
+# 2. Configure environment (add your GEMINI_API_KEY if you have one)
 cp .env.example .env
-# Edit .env with your API keys
 ```
 
-### Running
+No API key? No problem — TruthLens automatically falls back to offline **mock** LLM + embedding clients, so the full flow runs locally.
+
+### Index the corpus
+
+The workflow retrieves evidence from a pre-computed vector store (`embeddings.db`), so index the knowledge base first:
 
 ```bash
-uvicorn src.main:app --reload
+python scripts/index_corpus.py            # live Gemini embeddings
+python scripts/index_corpus.py --mock     # offline, deterministic
+python scripts/index_corpus.py --force    # rebuild every embedding (after key/embedding-model changes)
 ```
+
+Sources optionally carry a `[{metadata ... }]` header (title, org, URL, tier, ...). It's stripped before indexing and stored with the embeddings so results trace back to their source — the indexer prompts for any missing required keys. Converted sources under `knowledge/processed/` are grounded from `knowledge/corpus/Corpus_Source_Register.csv` instead (matched by filename prefix). See `knowledge/corpus/README.md`.
+
+By default the indexer scans the whole `knowledge/` tree (`corpus/` + `processed/`); `raw/` holds original html/pdf downloads with no markdown, so it is skipped.
+
+### Run
+
+```bash
+# Verify a claim from the CLI
+python -m src "Uganda is one of the largest coffee producers in Africa"
+
+# Start the HTTP API — interactive docs at http://localhost:8000/docs
+python -m src --serve --reload
+```
+
+## Contributing
+
+Thanks for contributing! This project follows a feature-branch workflow with pull requests. All work lands on the `develop` branch and is reviewed before merging.
+
+```bash
+# 1. Clone the repository
+git clone https://github.com/frankogenrwoth/truthlens.git
+cd truthlens
+
+# 2. Sync develop and create a feature branch
+git checkout develop
+git pull origin develop
+git checkout -b feature/your-feature-name
+
+# 3. Work, staging only the files you intend to commit
+git add <files>
+git commit -m "Describe what and why"
+
+# 4. Push the branch and open a pull request into develop
+git push -u origin feature/your-feature-name
+```
+
+Then open a PR on GitHub: **Pull requests → New pull request → compare `feature/your-feature-name` into `develop`**. In the PR description, summarize the change, why, and any testing done.
+
+Guidelines:
+
+- Keep commits small and focused; one logical change per commit.
+- Follow the existing project structure and conventions (see `src/` layering and `docs/architecture`).
+- Test your change locally before opening a PR (mock mode is your friend).
+- Never commit secrets or `.env` files.
+- Push frequently and update the PR description as the branch evolves.
+
+Branch naming: use `feature/...` for new work, and `fix/...` for bug fixes.
 
 ## Team
 
