@@ -45,6 +45,7 @@ class Settings:
     embedding_provider: str = "mock"
     embedding_model: str = "gemini-embedding-2"
     embedding_dimensions: int = 3072
+    embedding_db_path: str = str(ROOT_DIR / "embeddings.db")
 
     tavily_api_key: str = ""
 
@@ -87,6 +88,17 @@ def load_settings(env_file: Path | str | None = None) -> Settings:
             parsed = [item.strip() for item in value.split(",") if item.strip()]
         return [str(item) for item in parsed]
 
+    def _root_relative(value: str) -> str:
+        """Resolve a relative data path against the repo root.
+
+        Used for the vector store so `embeddings.db` always lives at the
+        project root regardless of the process working directory.
+        """
+        path = Path(value)
+        if not path.is_absolute():
+            path = ROOT_DIR / path
+        return str(path)
+
     api_key = (
         os.getenv("LLM_API_KEY")
         or os.getenv("GEMINI_API_KEY")
@@ -115,6 +127,7 @@ def load_settings(env_file: Path | str | None = None) -> Settings:
         embedding_provider=provider,
         embedding_model=os.getenv("EMBEDDING_MODEL", "gemini-embedding-2"),
         embedding_dimensions=_int(os.getenv("EMBEDDING_DIMENSIONS"), 3072),
+        embedding_db_path=_root_relative(os.getenv("EMBEDDING_DB_PATH", "embeddings.db")),
         tavily_api_key=os.getenv("TAVILY_API_KEY", ""),
         max_iterations=_int(os.getenv("MAX_ITERATIONS"), 5),
         max_search_queries=_int(os.getenv("MAX_SEARCH_QUERIES"), 3),
