@@ -76,7 +76,7 @@ class GeminiEmbeddingClient:
         if not text or not text.strip():
             raise ValueError("text must be a non-empty string")
         extra_body = (
-            {"output_dimensionality": self.dimensions}
+            {"dimensions": self.dimensions}
             if self.dimensions is not None
             else None
         )
