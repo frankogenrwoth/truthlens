@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Protocol, TypeVar, runtime_checkable
 
+from src.domain.models import Investigation
+
 T = TypeVar("T")
 
 Message = dict[str, str]
@@ -47,3 +49,15 @@ class PromptStore(Protocol):
     """Port for fetching versioned prompt templates by name."""
 
     def get(self, name: str) -> str: ...
+
+
+@runtime_checkable
+class ClaimAnalysisWorkflow(Protocol):
+    """Port for the claim-verification workflow executed by the agent.
+
+    Implementations (e.g. a LangGraph pipeline adapter) orchestrate the
+    investigation and return the completed `domain.Investigation`. The
+    application layer depends on this port and never on LangChain/LangGraph.
+    """
+
+    def run(self, claim: str) -> Investigation: ...
