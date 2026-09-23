@@ -49,8 +49,8 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--corpus-dir",
         type=Path,
-        default=ROOT / "knowledge" / "corpus",
-        help="directory of markdown sources to index (default: knowledge/corpus)",
+        default=ROOT / "knowledge" / "processed",
+        help="directory of processed markdown sources to index (default: knowledge/processed)",
     )
     parser.add_argument(
         "--mock",
