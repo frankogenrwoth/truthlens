@@ -20,12 +20,17 @@ class CreateInvestigationRequest(BaseModel):
 
 
 class SourceRefResponse(BaseModel):
-    """A citation shown to the client (subset of domain.SourceReference)."""
+    """A citation shown to the client (subset of domain.SourceReference).
+
+    `metadata` carries the source's parsed `[{metadata ... }]` header so the
+    response is source-grounded.
+    """
 
     title: str
     url: str | None = None
     source_type: str
     provenance: str = ""
+    metadata: dict[str, str] = Field(default_factory=dict)
 
 
 class VerdictResponse(BaseModel):
