@@ -103,6 +103,7 @@ def build_retrieve_evidence_node(retriever: Any) -> NodeCallable:
                 url=item.get("url"),
                 text=item["text"],
                 score=float(item.get("score", 0.0)),
+                metadata=item.get("metadata") or {},
             )
             for item in raw_results
         ]
@@ -126,6 +127,7 @@ def build_draft_verdict_node(llm: LLMPort, prompts: PromptStore) -> NodeCallable
                 url=item.url,
                 source_type=item.source,
                 provenance=item.source,
+                metadata=item.metadata,
             )
             for item in evidence
         ]

@@ -91,6 +91,7 @@ class EmbeddingCorpusRetriever:
                         "url": metadata.get("source_url"),
                         "text": chunk["text"],
                         "score": score,
+                        "metadata": metadata,
                     },
                 )
             )
