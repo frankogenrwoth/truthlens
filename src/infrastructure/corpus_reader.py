@@ -2,20 +2,48 @@
 
 `CorpusDirReader` implements the `CorpusReader` port: it discovers markdown
 sources under a directory and reads their text for the indexer to chunk and
-embed.
+embed. Converted sources that carry no `[{metadata ... }]` header (everything
+under `knowledge/processed/`) are grounded from the CSV source register
+instead, matched by the filename's `TL-###` prefix.
 """
 
 from __future__ import annotations
 
+import csv
+import re
 from pathlib import Path
 
 from src.application.interfaces import CorpusReader
 from src.domain.models import CorpusDocument
 from src.utils.metadata import NON_SOURCE_FILES, parse_metadata, set_metadata_header
 
+# CSV register column -> metadata key (see src/utils/metadata.py).
+_REGISTER_FIELDS = (
+    ("source_id", "Doc_ID"),
+    ("title", "Title"),
+    ("source_org", "Source Organisation"),
+    ("source_url", "Source URL"),
+    ("published", "Publication Date"),
+    ("document_type", "Document Type"),
+    ("credibility_tier", "Credibility Tier"),
+    ("corpus_area", "Corpus Area"),
+    ("rag_role", "RAG Role"),
+    ("related_doc_id", "Related Document ID"),
+)
+
+# Register values normalised to the header's lowercase style.
+_LOWER_KEYS = {"document_type", "corpus_area", "rag_role"}
+
 
 class CorpusDirReader:
-    """Reads all `.md` files under a corpus directory, in sorted order."""
+    """Reads all `.md` files under a corpus directory, in sorted order.
+
+    When `register_csv` is given, its rows provide metadata for files lacking
+    a `[{metadata ... }]` header; a header written on the file always wins.
+    """
+
+    def __init__(self, register_csv: Path | None = None) -> None:
+        self._register = self._load_register(register_csv) if register_csv else {}
 
     def discover(self, corpus_dir: Path) -> list[CorpusDocument]:
         """Return every markdown source with its text, sorted by path.
@@ -37,6 +65,9 @@ class CorpusDirReader:
             relative = path.relative_to(corpus_dir).as_posix()
             raw = path.read_text(encoding="utf-8")
             metadata, body = parse_metadata(raw)
+            register_row = self._register.get(_doc_id(path.stem), {})
+            if register_row:
+                metadata = {**register_row, **metadata}
             documents.append(
                 CorpusDocument(
                     relative_path=relative,
@@ -60,3 +91,36 @@ class CorpusDirReader:
         updated = set_metadata_header(raw, metadata)
         path.write_text(updated, encoding="utf-8")
         return updated
+
+    @staticmethod
+    def _load_register(path: Path) -> dict[str, dict[str, str]]:
+        """Read the CSV register keyed by Doc_ID (TL-###). Raises when missing."""
+        if not path.is_file():
+            raise ValueError(f"source register not found: {path}")
+        rows: dict[str, dict[str, str]] = {}
+        with path.open(newline="", encoding="utf-8-sig") as handle:
+            for row in csv.DictReader(handle):
+                doc_id = (row.get("Doc_ID") or "").strip()
+                if doc_id:
+                    rows[doc_id] = _register_metadata(row)
+        return rows
+
+
+def _doc_id(stem: str) -> str:
+    """Doc_ID prefix of a converted filename, e.g. ``TL-005_...`` -> ``TL-005``."""
+    return stem.split("_", 1)[0]
+
+
+def _register_metadata(row: dict[str, str]) -> dict[str, str]:
+    """Map one register row to metadata keys, skipping empty cells."""
+    metadata: dict[str, str] = {}
+    for key, column in _REGISTER_FIELDS:
+        value = (row.get(column) or "").strip()
+        if not value:
+            continue
+        if key in _LOWER_KEYS:
+            value = value.lower()
+        elif key == "credibility_tier":
+            value = re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
+        metadata[key] = value
+    return metadata

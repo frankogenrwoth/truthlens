@@ -90,16 +90,22 @@ class EvidenceDocument:
     url: str | None = None
     text: str = ""
     score: float = 0.0
+    metadata: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class SourceReference:
-    """A citation shown to the client for a piece of evidence."""
+    """A citation shown to the client for a piece of evidence.
+
+    `metadata` carries the source's parsed `[{metadata ... }]` header (source
+    id, title, org, URL, tier, area, role) so output is source-grounded.
+    """
 
     title: str
     url: str | None = None
     source_type: str = "unknown"
     provenance: str = ""
+    metadata: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

@@ -7,10 +7,14 @@ config-drift guarding) lives in `IndexCorpusUseCase`.
 
 Usage (from the truthlens repo root):
 
-    python scripts/index_corpus.py                  # live embedder
+    python scripts/index_corpus.py                  # live embedder (knowledge/)
     python scripts/index_corpus.py --mock           # offline, deterministic
     python scripts/index_corpus.py --corpus-dir X   # custom corpus location
     python scripts/index_corpus.py --force          # rebuild all sources
+
+By default the whole `knowledge/` tree is indexed: `corpus/` demo sources and
+`processed/` converted sources. `raw/` holds original downloads (html/pdf, no
+markdown), so it is skipped automatically.
 """
 
 from __future__ import annotations
@@ -38,8 +42,9 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--corpus-dir",
         type=Path,
-        default=ROOT / "knowledge" / "corpus",
-        help="directory of markdown sources to index (default: knowledge/corpus)",
+        default=ROOT / "knowledge",
+        help="directory of markdown sources to index (default: knowledge — "
+        "corpus/ + processed/ are scanned; raw/ holds no markdown)",
     )
     parser.add_argument(
         "--mock",

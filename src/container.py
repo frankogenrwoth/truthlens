@@ -16,7 +16,7 @@ from dependency_injector import containers, providers
 from src.adapters.langchain_text_adapter import LangChainTextAdapter
 from src.application.usecases.analyze_claim_usecase import AnalyzeClaimUseCase
 from src.application.usecases.index_corpus_usecase import IndexCorpusUseCase
-from src.config import Settings
+from src.config import ROOT_DIR, Settings
 from src.infrastructure.chunking import MarkdownChunker
 from src.infrastructure.corpus_reader import CorpusDirReader
 from src.infrastructure.embedding_client import (
@@ -83,7 +83,10 @@ class Container(containers.DeclarativeContainer):
         SqliteEmbeddingStore,
         db_path=settings.provided.embedding_db_path,
     )
-    corpus_reader = providers.Singleton(CorpusDirReader)
+    corpus_reader = providers.Singleton(
+        CorpusDirReader,
+        register_csv=ROOT_DIR / "knowledge" / "corpus" / "Corpus_Source_Register.csv",
+    )
     chunker = providers.Singleton(MarkdownChunker)
     metadata_prompter = providers.Singleton(InteractiveMetadataPrompter)
 
