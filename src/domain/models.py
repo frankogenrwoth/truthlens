@@ -51,6 +51,7 @@ class Investigation:
     created_at: datetime
     completed_at: datetime | None = None
     analysis: ClaimAnalysis | None = None
+    verdict: Verdict | None = None
 
 
 @dataclass(frozen=True)

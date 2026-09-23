@@ -111,7 +111,7 @@ def _to_investigation_response(investigation: object) -> InvestigationResponse:
                     {
                         "title": c.title,
                         "url": c.url,
-                        "source_type": c.source_type.value,
+                        "source_type": getattr(c.source_type, "value", c.source_type),
                         "provenance": c.provenance,
                     }
                     for c in verdict_raw.citations
