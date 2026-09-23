@@ -47,3 +47,13 @@ htmlcov/
 
 # Jupyter
 .ipynb_checkpoints/
+
+# Downloaded corpus content
+#knowledge/raw/*
+#knowledge/processed/*
+knowledge/indexes/*
+
+# Keep directory structure
+!knowledge/raw/.gitkeep
+!knowledge/processed/.gitkeep
+!knowledge/indexes/.gitkeep
