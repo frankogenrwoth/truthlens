@@ -55,6 +55,33 @@ class Investigation:
 
 
 @dataclass(frozen=True)
+class CorpusDocument:
+    """A markdown corpus source discovered for indexing.
+
+    `text` is the body with the `[{metadata ... }]` header stripped (what gets
+    chunked and embedded). `metadata` is the parsed header and `original_text`
+    the raw file content, both persisted so embeddings trace back to their
+    source.
+    """
+
+    relative_path: str
+    text: str
+    metadata: dict[str, str] = field(default_factory=dict)
+    original_text: str = ""
+
+
+@dataclass(frozen=True)
+class IndexJobResult:
+    """Summary of a single corpus indexing run."""
+
+    embedded_sources: int
+    skipped_sources: int
+    inserted_chunks: int
+    pruned_sources: int
+    total_chunks: int
+
+
+@dataclass(frozen=True)
 class EvidenceDocument:
     """A retrieved document excerpt used to assess a claim."""
 
