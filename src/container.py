@@ -15,8 +15,11 @@ from dependency_injector import containers, providers
 
 from src.adapters.langchain_text_adapter import LangChainTextAdapter
 from src.application.usecases.analyze_claim_usecase import AnalyzeClaimUseCase
+from src.application.usecases.index_corpus_usecase import IndexCorpusUseCase
 from src.config import Settings
+from src.infrastructure.chunking import MarkdownChunker
 from src.infrastructure.corpus import SimpleCorpusRetriever
+from src.infrastructure.corpus_reader import CorpusDirReader
 from src.infrastructure.embedding_client import (
     GeminiEmbeddingClient,
     MockEmbeddingClient,
@@ -25,7 +28,9 @@ from src.infrastructure.llm_client import (
     GeminiLLMClient,
     MockLLMClient,
 )
+from src.infrastructure.persistence import SqliteEmbeddingStore
 from src.infrastructure.prompt_loader import PromptLoader
+from src.infrastructure.prompter import InteractiveMetadataPrompter
 
 
 class Container(containers.DeclarativeContainer):
@@ -74,6 +79,15 @@ class Container(containers.DeclarativeContainer):
     # TODO(week 6): store = providers.Singleton(SQLiteInvestigationStore, ...)
     store = providers.Object(None)
 
+    # --- Corpus indexing pipeline ---
+    embedding_store = providers.Singleton(
+        SqliteEmbeddingStore,
+        db_path=settings.provided.embedding_db_path,
+    )
+    corpus_reader = providers.Singleton(CorpusDirReader)
+    chunker = providers.Singleton(MarkdownChunker)
+    metadata_prompter = providers.Singleton(InteractiveMetadataPrompter)
+
     # --- Claim-verification workflow (LangGraph pipeline) ---
     langchain_text_adapter = providers.Singleton(
         LangChainTextAdapter,
@@ -86,6 +100,14 @@ class Container(containers.DeclarativeContainer):
     service = providers.Singleton(
         AnalyzeClaimUseCase,
         workflow=langchain_text_adapter,
+    )
+    indexer = providers.Singleton(
+        IndexCorpusUseCase,
+        reader=corpus_reader,
+        chunker=chunker,
+        embedder=embeddings,
+        store=embedding_store,
+        prompter=metadata_prompter,
     )
     # TODO(week 5): graph = providers.Singleton(build_agent_graph, ...)
     graph = providers.Object(None)

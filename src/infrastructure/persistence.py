@@ -6,6 +6,19 @@ chunk text and embeddings here, and the Week-3 retriever
 (src/infrastructure/corpus.py, Task 12.4) reads the same rows for
 cosine-similarity search.
 
+Storage model:
+
+- `chunks`   one row per embedded chunk: its text, packed embedding, model,
+             dimensions, content hash, and the `source` it came from. An
+             embedding therefore always points at its source path.
+- `sources`  one row per source document: its parsed `[{metadata ... }]`
+             header (JSON), the original file text, content hash, and
+             indexed_at. `chunks.source` joins to `sources.source`, so any
+             embedding can be traced back to its full source metadata and
+             original text.
+- `index_meta` key/value configuration (model, dimensions, corpus dir) so the
+             indexer can detect configuration drift.
+
 Embeddings are stored as packed little-endian float32 BLOBs (4 bytes per
 dimension). The `index_meta` table records the configuration the store was
 indexed under (model, dimensions, corpus dir) so the indexer can detect
@@ -14,6 +27,7 @@ configuration drift before mixing incompatible embedding spaces.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import struct
 from contextlib import AbstractContextManager
@@ -35,6 +49,15 @@ CREATE TABLE IF NOT EXISTS chunks (
 );
 CREATE INDEX IF NOT EXISTS idx_chunks_source ON chunks(source);
 CREATE INDEX IF NOT EXISTS idx_chunks_hash ON chunks(content_hash);
+
+CREATE TABLE IF NOT EXISTS sources (
+    source TEXT PRIMARY KEY,
+    title TEXT NOT NULL DEFAULT '',
+    metadata TEXT NOT NULL,
+    original_text TEXT NOT NULL,
+    content_hash TEXT NOT NULL,
+    indexed_at TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS index_meta (
     key TEXT PRIMARY KEY,
@@ -70,6 +93,8 @@ class SqliteEmbeddingStore(AbstractContextManager["SqliteEmbeddingStore"]):
                 model="gemini-embedding-2",
                 dimensions=3072,
                 indexed_at="2026-...",
+                metadata={"source_id": "foo", "title": "Foo"},
+                original_text="# Foo\n\n...",
             )
     """
 
@@ -148,12 +173,19 @@ class SqliteEmbeddingStore(AbstractContextManager["SqliteEmbeddingStore"]):
         model: str,
         dimensions: int,
         indexed_at: str,
+        metadata: dict[str, str] | None = None,
+        original_text: str = "",
     ) -> int:
         """Atomically replace all chunks for `source` and return their count.
 
         `rows` is a list of dicts with `heading_path`, `chunk_index`,
         `text` and `embedding` (a `list[float]`; packed by the store).
+
+        The source's parsed `metadata` (the `[{metadata ... }]` header) and
+        `original_text` are upserted into `sources`, so every chunk row in
+        `source` can be joined back to the source metadata and full text.
         """
+        metadata = metadata or {}
         try:
             self._raw.execute("DELETE FROM chunks WHERE source = ?", (source,))
             self._raw.executemany(
@@ -176,6 +208,25 @@ class SqliteEmbeddingStore(AbstractContextManager["SqliteEmbeddingStore"]):
                     for row in rows
                 ],
             )
+            self._raw.execute(
+                "INSERT INTO sources "
+                "(source, title, metadata, original_text, content_hash, indexed_at) "
+                "VALUES (?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(source) DO UPDATE SET "
+                "  title = excluded.title, "
+                "  metadata = excluded.metadata, "
+                "  original_text = excluded.original_text, "
+                "  content_hash = excluded.content_hash, "
+                "  indexed_at = excluded.indexed_at",
+                (
+                    source,
+                    metadata.get("title", ""),
+                    json.dumps(metadata, ensure_ascii=False),
+                    original_text,
+                    content_hash,
+                    indexed_at,
+                ),
+            )
             self._raw.commit()
         except Exception:
             self._raw.rollback()
@@ -183,31 +234,64 @@ class SqliteEmbeddingStore(AbstractContextManager["SqliteEmbeddingStore"]):
         return len(rows)
 
     def delete_sources_not_in(self, sources: set[str]) -> int:
-        """Delete chunks for sources absent from `sources`; return rows removed.
+        """Delete chunks (and source records) absent from `sources`; return
+        chunk rows removed.
 
-        Passing an empty set deletes every chunk — the caller is expected to
+        Passing an empty set deletes everything — the caller is expected to
         guard against empty corpora before calling.
         """
         if not sources:  # pragma: no cover - guarded by the CLI
             cursor = self._raw.execute("DELETE FROM chunks")
+            self._raw.execute("DELETE FROM sources")
             return cursor.rowcount
         placeholders = ",".join("?" for _ in sources)
+        ordered = sorted(sources)
         cursor = self._raw.execute(
             f"DELETE FROM chunks WHERE source NOT IN ({placeholders})",
-            sorted(sources),
+            ordered,
         )
-        return cursor.rowcount
+        removed = cursor.rowcount
+        self._raw.execute(
+            f"DELETE FROM sources WHERE source NOT IN ({placeholders})",
+            ordered,
+        )
+        self._raw.commit()
+        return removed
+
+    def get_source(self, source: str) -> dict[str, Any] | None:
+        """Return a source record with parsed `metadata` and `original_text`."""
+        row = self._raw.execute(
+            "SELECT source, title, metadata, original_text, content_hash, "
+            "       indexed_at "
+            "FROM sources WHERE source = ?",
+            (source,),
+        ).fetchone()
+        if row is None:
+            return None
+        return {
+            "source": row["source"],
+            "title": row["title"],
+            "metadata": json.loads(row["metadata"]),
+            "original_text": row["original_text"],
+            "content_hash": row["content_hash"],
+            "indexed_at": row["indexed_at"],
+        }
 
     def all_chunks(self) -> list[dict[str, Any]]:
         """Return every chunk (with decoded embedding) in reading order.
 
         Read path for the Week-3 retriever: caller runs similarity scoring
-        over the returned `embedding` lists locally.
+        over the returned `embedding` lists locally. Each chunk carries its
+        `metadata` (parsed source header) and `original_text` (full source
+        document) joined from `sources`, so a matched embedding points back to
+        its source metadata and original text.
         """
         rows = self._raw.execute(
-            "SELECT id, source, heading_path, chunk_index, text, embedding, "
-            "       model, dimensions, content_hash "
-            "FROM chunks ORDER BY source, chunk_index"
+            "SELECT c.id, c.source, c.heading_path, c.chunk_index, c.text, "
+            "       c.embedding, c.model, c.dimensions, c.content_hash, "
+            "       s.title, s.metadata, s.original_text "
+            "FROM chunks c LEFT JOIN sources s ON s.source = c.source "
+            "ORDER BY c.source, c.chunk_index"
         ).fetchall()
         return [
             {
@@ -220,6 +304,9 @@ class SqliteEmbeddingStore(AbstractContextManager["SqliteEmbeddingStore"]):
                 "model": row["model"],
                 "dimensions": row["dimensions"],
                 "content_hash": row["content_hash"],
+                "title": row["title"] or "",
+                "metadata": json.loads(row["metadata"] or "{}"),
+                "original_text": row["original_text"] or "",
             }
             for row in rows
         ]
