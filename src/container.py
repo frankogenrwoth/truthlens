@@ -13,8 +13,10 @@ from __future__ import annotations
 
 from dependency_injector import containers, providers
 
-from src.application.interactors import InvestigationService
+from src.adapters.langchain_text_adapter import LangChainTextAdapter
+from src.application.usecases.analyze_claim_usecase import AnalyzeClaimUseCase
 from src.config import Settings
+from src.infrastructure.corpus import SimpleCorpusRetriever
 from src.infrastructure.embedding_client import (
     GeminiEmbeddingClient,
     MockEmbeddingClient,
@@ -49,7 +51,7 @@ class Container(containers.DeclarativeContainer):
     )
     # TODO(week 3): search / corpus
     search = providers.Object(None)
-    corpus = providers.Object(None)
+    corpus = providers.Singleton(SimpleCorpusRetriever)
 
     embeddings = providers.Selector(
         settings.provided.embedding_provider,
@@ -67,16 +69,23 @@ class Container(containers.DeclarativeContainer):
         ),
     )
 
-    # --- Prompts ---
+    # --- Prompt store ---
     prompt_loader = providers.Singleton(PromptLoader)
     # TODO(week 6): store = providers.Singleton(SQLiteInvestigationStore, ...)
     store = providers.Object(None)
 
-    # --- Use cases ---
-    service = providers.Singleton(
-        InvestigationService,
+    # --- Claim-verification workflow (LangGraph pipeline) ---
+    langchain_text_adapter = providers.Singleton(
+        LangChainTextAdapter,
         llm=llm,
         prompts=prompt_loader,
+        retriever=corpus,
+    )
+
+    # --- Use cases ---
+    service = providers.Singleton(
+        AnalyzeClaimUseCase,
+        workflow=langchain_text_adapter,
     )
     # TODO(week 5): graph = providers.Singleton(build_agent_graph, ...)
     graph = providers.Object(None)
