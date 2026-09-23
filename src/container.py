@@ -18,7 +18,6 @@ from src.application.usecases.analyze_claim_usecase import AnalyzeClaimUseCase
 from src.application.usecases.index_corpus_usecase import IndexCorpusUseCase
 from src.config import Settings
 from src.infrastructure.chunking import MarkdownChunker
-from src.infrastructure.corpus import SimpleCorpusRetriever
 from src.infrastructure.corpus_reader import CorpusDirReader
 from src.infrastructure.embedding_client import (
     GeminiEmbeddingClient,
@@ -31,6 +30,7 @@ from src.infrastructure.llm_client import (
 from src.infrastructure.persistence import SqliteEmbeddingStore
 from src.infrastructure.prompt_loader import PromptLoader
 from src.infrastructure.prompter import InteractiveMetadataPrompter
+from src.infrastructure.vector_corpus import EmbeddingCorpusRetriever
 
 
 class Container(containers.DeclarativeContainer):
@@ -54,9 +54,8 @@ class Container(containers.DeclarativeContainer):
             model=settings.provided.model_name,
         ),
     )
-    # TODO(week 3): search / corpus
+    # TODO(week 3): external web search tool
     search = providers.Object(None)
-    corpus = providers.Singleton(SimpleCorpusRetriever)
 
     embeddings = providers.Selector(
         settings.provided.embedding_provider,
@@ -87,6 +86,13 @@ class Container(containers.DeclarativeContainer):
     corpus_reader = providers.Singleton(CorpusDirReader)
     chunker = providers.Singleton(MarkdownChunker)
     metadata_prompter = providers.Singleton(InteractiveMetadataPrompter)
+
+    # --- Retrieval (embeddings.db-backed, used by the pipeline's retrieve node) ---
+    corpus = providers.Singleton(
+        EmbeddingCorpusRetriever,
+        store=embedding_store,
+        embedder=embeddings,
+    )
 
     # --- Claim-verification workflow (LangGraph pipeline) ---
     langchain_text_adapter = providers.Singleton(
