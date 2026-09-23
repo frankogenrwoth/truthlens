@@ -57,32 +57,43 @@ truthlens/
 
 ### Prerequisites
 
-- Python 3.11+
-- pip or poetry
+- Python 3.11+ (developed on 3.14)
+- A Gemini API key (optional — everything also runs offline with mock LLM + embeddings)
 
-### Installation
+### Setup
 
 ```bash
-# Clone the repository
-git clone <repo-url>
-cd truthlens
-
-# Create / enter the managed virtual environment (virtualenvwrapper)
-mkvirtualenv truthlens   # first time only
-workon truthlens
-
-# Install dependencies
+# 1. Create the virtual environment and install dependencies
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 
-# Set up environment variables
+# 2. Configure environment (add your GEMINI_API_KEY if you have one)
 cp .env.example .env
-# Edit .env with your API keys
 ```
 
-### Running
+No API key? No problem — TruthLens automatically falls back to offline **mock** LLM + embedding clients, so the full flow runs locally.
+
+### Index the corpus
+
+The workflow retrieves evidence from a pre-computed vector store (`embeddings.db`), so index the knowledge base first:
 
 ```bash
-uvicorn src.main:app --reload
+python scripts/index_corpus.py            # live Gemini embeddings
+python scripts/index_corpus.py --mock     # offline, deterministic
+python scripts/index_corpus.py --force    # rebuild every embedding (after key/embedding-model changes)
+```
+
+Sources optionally carry a `[{metadata ... }]` header (title, org, URL, tier, ...). It's stripped before indexing and stored with the embeddings so results trace back to their source — the indexer prompts for any missing required keys. See `knowledge/corpus/README.md`.
+
+### Run
+
+```bash
+# Verify a claim from the CLI
+python -m src "Uganda is one of the largest coffee producers in Africa"
+
+# Start the HTTP API — interactive docs at http://localhost:8000/docs
+python -m src --serve --reload
 ```
 
 ## Team
