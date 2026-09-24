@@ -122,6 +122,9 @@ class Container(containers.DeclarativeContainer):
     service = providers.Singleton(
         AnalyzeClaimUseCase,
         workflow=langchain_text_adapter,
+        llm=llm,
+        prompts=prompt_loader,
+        corpus=corpus,
     )
     indexer = providers.Singleton(
         IndexCorpusUseCase,
