@@ -68,6 +68,25 @@ class GeminiEmbeddingClient:
             max_retries=2,
         )
 
+    #def embed(self, text: str) -> list[float]:
+        """Return the embedding vector for a single text.
+
+        Raises `ValueError` when `text` is empty or whitespace-only.
+        """
+    #   if not text or not text.strip():
+    #       raise ValueError("text must be a non-empty string")
+    #  extra_body = (
+    #        {"output_dimensionality": self.dimensions}
+    #       if self.dimensions is not None
+    #        else None
+    #   )
+    #    response = self._client.embeddings.create(
+    #         model=self.model,
+    #         input=text,
+    #         extra_body=extra_body,
+    #     )
+    #     return list(response.data[0].embedding)
+
     def embed(self, text: str) -> list[float]:
         """Return the embedding vector for a single text.
 
@@ -75,17 +94,28 @@ class GeminiEmbeddingClient:
         """
         if not text or not text.strip():
             raise ValueError("text must be a non-empty string")
+
         extra_body = (
             {"dimensions": self.dimensions}
             if self.dimensions is not None
             else None
         )
+
         response = self._client.embeddings.create(
             model=self.model,
             input=text,
             extra_body=extra_body,
         )
-        return list(response.data[0].embedding)
+
+        embedding = list(response.data[0].embedding)
+
+        if self.dimensions is not None and len(embedding) != self.dimensions:
+            raise ValueError(
+                f"Expected {self.dimensions}-dimensional embedding, "
+                f"but provider returned {len(embedding)} dimensions"
+            )
+
+        return embedding
 
     def embed_many(self, texts: list[str]) -> list[list[float]]:
         """Return one embedding per input text, in order.
