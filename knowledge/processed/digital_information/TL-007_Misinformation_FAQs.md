@@ -1,3 +1,16 @@
+[{metadata
+source_id: TL-007
+title: Misinformation – FAQs
+source_org: Uganda Communications Commission
+source_url: https://www.ucc.co.ug/misinformation-faqs/
+published: Current page
+document_type: Official guidance
+credibility_tier: Tier 1 – Official primary
+corpus_area: Digital Information
+rag_role: Reference guidance
+selection_rationale: Directly aligned with outreach officers handling misinformation.
+}]
+
 # Misinformation – FAQs – Uganda Communications Commission
 
 ## Misinformation - FAQs

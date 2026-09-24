@@ -1,3 +1,16 @@
+[{metadata
+source_id: TL-011
+title: Three-Year Sentence for SIM Card Fraud in Landmark UCC Prosecution
+source_org: Uganda Communications Commission
+source_url: https://www.ucc.co.ug/three-year-sentence-for-sim-card-fraud-in-landmark-ucc-prosecution/
+published: 2/13/2026
+document_type: Official consumer-safety release
+credibility_tier: Tier 1 – Official primary
+corpus_area: Scams & Digital Safety
+rag_role: Case evidence
+selection_rationale: Realistic outreach scenario involving job/scholarship scams and SIM misuse.
+}]
+
 # THREE-YEAR SENTENCE FOR SIM CARD FRAUD IN LANDMARK UCC PROSECUTION – Uganda Communications Commission
 
 # THREE-YEAR SENTENCE FOR SIM CARD FRAUD IN LANDMARK UCC PROSECUTION
