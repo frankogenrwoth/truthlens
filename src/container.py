@@ -14,10 +14,12 @@ from __future__ import annotations
 from dependency_injector import containers, providers
 
 from src.adapters.langchain_text_adapter import LangChainTextAdapter
+from src.application.interactors import InvestigationService
 from src.application.usecases.analyze_claim_usecase import AnalyzeClaimUseCase
 from src.application.usecases.index_corpus_usecase import IndexCorpusUseCase
 from src.config import ROOT_DIR, Settings
 from src.infrastructure.chunking import MarkdownChunker
+from src.infrastructure.corpus import VectorCorpusRetriever
 from src.infrastructure.corpus_reader import CorpusDirReader
 from src.infrastructure.embedding_client import (
     GeminiEmbeddingClient,
@@ -54,9 +56,11 @@ class Container(containers.DeclarativeContainer):
             model=settings.provided.model_name,
         ),
     )
+
     # TODO(week 3): external web search tool
     search = providers.Object(None)
 
+    # --- Embeddings ---
     embeddings = providers.Selector(
         settings.provided.embedding_provider,
         gemini=providers.Singleton(
@@ -75,6 +79,7 @@ class Container(containers.DeclarativeContainer):
 
     # --- Prompt store ---
     prompt_loader = providers.Singleton(PromptLoader)
+
     # TODO(week 6): store = providers.Singleton(SQLiteInvestigationStore, ...)
     store = providers.Object(None)
 
@@ -97,6 +102,14 @@ class Container(containers.DeclarativeContainer):
         embedder=embeddings,
     )
 
+    # --- Grounded answer service for the direct app workflow ---
+    investigation_service = providers.Singleton(
+        InvestigationService,
+        llm=llm,
+        prompts=prompt_loader,
+        corpus=corpus,
+    )
+
     # --- Claim-verification workflow (LangGraph pipeline) ---
     langchain_text_adapter = providers.Singleton(
         LangChainTextAdapter,
@@ -109,6 +122,9 @@ class Container(containers.DeclarativeContainer):
     service = providers.Singleton(
         AnalyzeClaimUseCase,
         workflow=langchain_text_adapter,
+        llm=llm,
+        prompts=prompt_loader,
+        corpus=corpus,
     )
     indexer = providers.Singleton(
         IndexCorpusUseCase,
@@ -118,5 +134,7 @@ class Container(containers.DeclarativeContainer):
         store=embedding_store,
         prompter=metadata_prompter,
     )
+
     # TODO(week 5): graph = providers.Singleton(build_agent_graph, ...)
     graph = providers.Object(None)
+
