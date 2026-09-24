@@ -14,10 +14,12 @@ from datetime import datetime, timezone
 
 from pydantic import BaseModel, Field
 
-from src.application.interfaces import LLMPort, Message, PromptStore
+from src.application.interfaces import CorpusPort, LLMPort, Message, PromptStore
 from src.domain.models import (
     Claim,
     ClaimAnalysis,
+    Evidence,
+    GroundedAnswer,
     Investigation,
     InvestigationStatus,
 )
@@ -36,10 +38,19 @@ class ClaimAnalysisModel(BaseModel):
 class InvestigationService:
     """Runs a claim through the baseline model-interaction workflow."""
 
-    def __init__(self, *, llm: LLMPort, prompts: PromptStore) -> None:
+    
+
+    def __init__(
+        self,
+        *,
+        llm: LLMPort,
+        prompts: PromptStore,
+        corpus: CorpusPort | None = None,
+    ) -> None:
         self.llm = llm
         self.prompts = prompts
-
+        self.corpus = corpus
+    
     def execute(self, claim: str) -> Investigation:
         """Analyse `claim` with the model and return the investigation."""
         now = datetime.now(timezone.utc)
@@ -59,6 +70,112 @@ class InvestigationService:
             completed_at=now,
         )
 
+
+    def execute_grounded(
+        self,
+        claim: str,
+        *,
+        top_k: int = 3,
+    ) -> Investigation:
+        """Investigate a claim using evidence from the controlled corpus."""
+
+        if self.corpus is None:
+            raise RuntimeError(
+                "Corpus retrieval is not configured for InvestigationService."
+            )
+
+        now = datetime.now(timezone.utc)
+
+        # Step 1: Analyse the claim using the existing Week-2 workflow.
+        prompt = self.prompts.get(PROMPT_CLAIM_ANALYZER)
+        analysis_messages: list[Message] = [
+            {"role": "system", "content": prompt},
+            {"role": "user", "content": claim},
+        ]
+        analysis = self._analyze_claim(analysis_messages)
+
+        # Step 2: Retrieve the most relevant chunks from the controlled corpus.
+        results = self.corpus.search(claim, top_k=top_k)
+
+        evidence = [
+            Evidence(
+                source=str(result["source"]),
+                chunk_index=int(result["chunk_index"]),
+                text=str(result["text"]),
+                score=float(result["score"]),
+            )
+            for result in results
+        ]
+
+        # Step 3: Handle the bounded case where the corpus has no evidence.
+        if not evidence:
+            grounded_answer = GroundedAnswer(
+                answer=(
+                    "The controlled corpus does not contain enough relevant "
+                    "evidence to answer this claim."
+                ),
+                evidence=[],
+            )
+
+            return Investigation(
+                id=uuid.uuid4().hex,
+                claim=Claim(text=claim),
+                status=InvestigationStatus.COMPLETED,
+                steps_taken=2,
+                analysis=analysis,
+                grounded_answer=grounded_answer,
+                created_at=now,
+                completed_at=datetime.now(timezone.utc),
+            )
+
+        # Step 4: Build source-labelled context from the retrieved evidence.
+        context = "\n\n".join(
+            (
+                f"[{item.source} | chunk {item.chunk_index}]\n"
+                f"{item.text}"
+            )
+            for item in evidence
+        )
+
+        # Step 5: Ask the LLM to answer strictly from the retrieved evidence.
+        grounding_prompt = (
+            "You are the grounded answering component of TruthLens.\n"
+            "Answer the user's claim or question using ONLY the evidence "
+            "provided below.\n"
+            "Do not use outside knowledge.\n"
+            "Do not invent facts that are not supported by the evidence.\n"
+            "If the evidence is insufficient or conflicting, say so clearly.\n"
+            "Keep the answer concise and factual.\n"
+            "Refer to supporting sources using the source labels provided "
+            "in the evidence.\n\n"
+            f"EVIDENCE:\n{context}"
+        )
+
+        grounded_messages: list[Message] = [
+            {"role": "system", "content": grounding_prompt},
+            {"role": "user", "content": claim},
+        ]
+
+        answer = self.llm.complete_text(grounded_messages).strip()
+
+        grounded_answer = GroundedAnswer(
+            answer=answer,
+            evidence=evidence,
+        )
+
+        return Investigation(
+            id=uuid.uuid4().hex,
+            claim=Claim(text=claim),
+            status=InvestigationStatus.COMPLETED,
+            steps_taken=3,
+            analysis=analysis,
+            grounded_answer=grounded_answer,
+            created_at=now,
+            completed_at=datetime.now(timezone.utc),
+        )
+    
+    
+    
     def _analyze_claim(self, messages: list[Message]) -> ClaimAnalysis:
         try:
             model = self.llm.complete_structured(messages, ClaimAnalysisModel)
