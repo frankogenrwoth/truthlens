@@ -1,3 +1,16 @@
+[{metadata
+source_id: TL-016
+title: Key Economic Indicators 140th Issue Q2 2025/26
+source_org: Uganda Bureau of Statistics
+source_url: https://www.ubos.org/2026/04/01/key-economic-indicators-140th-issue-q2-2025-26-oct-dec-2025/
+published: 4/1/2026
+document_type: Official statistical report
+credibility_tier: Tier 1 – Official primary
+corpus_area: National Statistics
+rag_role: Current evidence
+selection_rationale: Supports bounded socioeconomic claims with traceable official statistics.
+}]
+
 # Key Economic Indicators 140th Issue Q2 2025-26 - (Oct-Dec 2025) - Uganda Bureau of Statistics
 
 - Contact Us

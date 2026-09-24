@@ -1,3 +1,17 @@
+[{metadata
+source_id: TL-033
+title: No Intention to Close Schools: Government Dispels Ebola Social Media Rumours
+source_org: Daily Monitor
+source_url: https://www.monitor.co.ug/uganda/news/national/no-intention-to-close-schools-govt-dispels-ebola-social-media-rumors-5481488
+published: 6/1/2026
+document_type: News archive
+credibility_tier: Tier 2 – Reputable secondary
+corpus_area: Education / Public Health
+rag_role: Corroborating / refuting evidence
+selection_rationale: Directly matches the persona's need to verify circulating public-health and school-closure rumours.
+related_doc_id: TL-024, TL-027, TL-028
+}]
+
 # No intention to close schools: Govt dispels Ebola social media rumors | Monitor
 
 - Personal details

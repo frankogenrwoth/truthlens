@@ -1,3 +1,16 @@
+[{metadata
+source_id: TL-020
+title: Establishment Notice No. 2 of 2025 – Guidelines on Human Resource Management
+source_org: Ministry of Public Service
+source_url: https://www.publicservice.go.ug/download/establishment-notice-no-2-of-2025-guidelines-on-human-resource-management-in-the-public-service/
+published: 7/6/2025
+document_type: Official guidelines
+credibility_tier: Tier 1 – Official primary
+corpus_area: Public Services
+rag_role: Older evidence
+selection_rationale: Intentional older source for recency/outdated-evidence testing.
+}]
+
 # ESTABLISHMENT NOTICE NO. 2 OF 2025 – GUIDELINES ON HUMAN RESOURCE MANAGEMENT IN THE PUBLIC SERVICE – Ministry of Public Service
 
 ### SIGN IN YOUR ACCOUNT TO HAVE ACCESS TO DIFFERENT FEATURES

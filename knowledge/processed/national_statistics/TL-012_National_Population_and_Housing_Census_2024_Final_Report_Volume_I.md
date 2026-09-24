@@ -1,3 +1,16 @@
+[{metadata
+source_id: TL-012
+title: National Population and Housing Census 2024 – Final Report Volume I
+source_org: Uganda Bureau of Statistics
+source_url: https://www.ubos.org/2024/12/31/uganda-bureau-of-statistics-2024-the-national-population-and-housing-census-2024-final-report-volume-i-main/
+published: 12/31/2024
+document_type: Official statistical report
+credibility_tier: Tier 1 – Official primary
+corpus_area: National Statistics
+rag_role: Baseline evidence
+selection_rationale: Authoritative population and demographic evidence.
+}]
+
 # The National Population and Housing Census 2024 – Final Report - Volume I (Main), Published - Uganda Bureau of Statistics
 
 - Contact Us

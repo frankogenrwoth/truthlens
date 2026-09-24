@@ -1,3 +1,17 @@
+[{metadata
+source_id: TL-031
+title: Govt Opens Student Loan Window for 2026/27
+source_org: New Vision
+source_url: https://www.newvision.co.ug/category/education/govt-opens-student-loan-window-for-202627-NV_234413_052026
+published: 2026-05
+document_type: News archive
+credibility_tier: Tier 2 – Reputable secondary
+corpus_area: Education / Public Service
+rag_role: Corroborates TL-003
+selection_rationale: Secondary reporting of the official student-loan opening; enables official-source versus news-source comparison.
+related_doc_id: TL-003
+}]
+
 # Education: Govt opens student loan window for 2026/27
 
 # Govt opens student loan window for 2026/27

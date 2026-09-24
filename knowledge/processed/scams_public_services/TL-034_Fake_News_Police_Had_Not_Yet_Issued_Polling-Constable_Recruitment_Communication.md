@@ -1,3 +1,17 @@
+[{metadata
+source_id: TL-034
+title: Fake News: Police Had Not Yet Issued Polling-Constable Recruitment Communication
+source_org: Uganda Police Force
+source_url: https://upf.go.ug/fake-news/
+published: 10/9/2025
+document_type: Official fraud alert
+credibility_tier: Tier 1 – Official primary
+corpus_area: Scams & Public Services
+rag_role: Initial / superseded evidence
+selection_rationale: Excellent outdated-information case: a fake advert was denied before a later genuine recruitment notice was issued.
+related_doc_id: TL-035, TL-036
+}]
+
 # FAKE NEWS - Uganda Police Force
 
 # FAKE NEWS
