@@ -41,6 +41,24 @@ class ClaimAnalysis:
 
 
 @dataclass(frozen=True)
+class Evidence:
+    """A retrieved piece of evidence from the controlled corpus."""
+
+    source: str
+    chunk_index: int
+    text: str
+    score: float
+
+
+@dataclass(frozen=True)
+class GroundedAnswer:
+    """An answer generated from retrieved corpus evidence."""
+
+    answer: str
+    evidence: list[Evidence] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
 class Investigation:
     """Aggregate root for a single claim-verification run."""
 
@@ -52,6 +70,7 @@ class Investigation:
     completed_at: datetime | None = None
     analysis: ClaimAnalysis | None = None
     verdict: Verdict | None = None
+    grounded_answer: GroundedAnswer | None = None
 
 
 @dataclass(frozen=True)
@@ -116,3 +135,4 @@ class Verdict:
     confidence: float | None = None
     explanation: str = ""
     citations: list[SourceReference] = field(default_factory=list)
+

@@ -172,3 +172,27 @@ class VectorStore(Protocol):
     def set_meta(self, **values: Any) -> None: ...
 
     def count(self) -> int: ...
+
+
+@runtime_checkable
+class CorpusPort(Protocol):
+    """Port for retrieving grounded evidence from the controlled corpus."""
+
+    def search(
+        self,
+        query: str,
+        top_k: int = 5,
+    ) -> list[dict[str, object]]: ...
+
+    def retrieve(
+        self,
+        query: str,
+        top_k: int = 5,
+    ) -> list[dict[str, object]]: ...
+
+    def build_context(
+        self,
+        query: str,
+        top_k: int = 5,
+    ) -> str: ...
+
