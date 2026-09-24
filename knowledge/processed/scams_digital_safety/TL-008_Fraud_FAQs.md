@@ -1,3 +1,16 @@
+[{metadata
+source_id: TL-008
+title: Fraud – FAQs
+source_org: Uganda Communications Commission
+source_url: https://www.ucc.co.ug/fraud-faqs/
+published: Current page
+document_type: Official guidance
+credibility_tier: Tier 1 – Official primary
+corpus_area: Scams & Digital Safety
+rag_role: Reference guidance
+selection_rationale: Covers mobile fraud, SIM fraud, reporting and consumer protection.
+}]
+
 # Fraud – FAQs – Uganda Communications Commission
 
 ## Fraud - FAQs

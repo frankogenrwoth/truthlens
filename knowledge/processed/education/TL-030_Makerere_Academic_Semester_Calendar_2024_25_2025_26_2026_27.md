@@ -1,3 +1,16 @@
+[{metadata
+source_id: TL-030
+title: Makerere Academic Semester Calendar 2024/25, 2025/26 & 2026/27
+source_org: Makerere University
+source_url: https://news.mak.ac.ug/2024/05/semester-calendar-2024-2025-2025-2026-2026-2027/
+published: 2024-05
+document_type: Official university calendar
+credibility_tier: Tier 1 – Official primary
+corpus_area: Education
+rag_role: Older planned schedule
+selection_rationale: Intentionally retained to test retrieval against later revised 2026 dates.
+}]
+
 # Semester Calendar 2024/2025, 2025/2026 & 2026/2027 - Makerere University News
 
 - Mak@100

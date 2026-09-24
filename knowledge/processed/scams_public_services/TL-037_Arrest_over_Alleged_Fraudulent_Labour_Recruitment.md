@@ -1,3 +1,16 @@
+[{metadata
+source_id: TL-037
+title: Arrest over Alleged Fraudulent Labour Recruitment
+source_org: Uganda Police Force
+source_url: https://upf.go.ug/arrest-of-asiimwe-christian-also-known-as-don-chris-over-alleged-fraudulent-labour-recruitment/
+published: 8/27/2026
+document_type: Official fraud alert
+credibility_tier: Tier 1 – Official primary
+corpus_area: Scams & Public Services
+rag_role: Current scam evidence
+selection_rationale: Adds a realistic job-recruitment scam case affecting community members and emphasizes verification before payment.
+}]
+
 # ARREST OF ASIIMWE CHRISTIAN, ALSO KNOWN AS DON CHRIS, OVER ALLEGED FRAUDULENT LABOUR RECRUITMENT - Uganda Police Force
 
 # ARREST OF ASIIMWE CHRISTIAN, ALSO KNOWN AS DON CHRIS, OVER ALLEGED FRAUDULENT LABOUR RECRUITMENT

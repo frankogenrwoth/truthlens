@@ -1,3 +1,16 @@
+[{metadata
+source_id: TL-013
+title: NPHC 2024 Community Module Report
+source_org: Uganda Bureau of Statistics
+source_url: https://statistics.ubos.org/nphc/report
+published: 2026-06
+document_type: Official statistical report
+credibility_tier: Tier 1 – Official primary
+corpus_area: National Statistics
+rag_role: Detailed evidence
+selection_rationale: Adds community-level demographic context for partially answerable claims.
+}]
+
 # Census Reports - NPHC 2024
 
 - Main Portal
