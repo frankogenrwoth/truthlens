@@ -1,3 +1,17 @@
+[{metadata
+source_id: TL-035
+title: Recruitment of Election Special Police Constables
+source_org: Uganda Police Force
+source_url: https://upf.go.ug/recruitment-of-election-special-police-constables/
+published: 2025-10
+document_type: Official recruitment notice
+credibility_tier: Tier 1 – Official primary
+corpus_area: Public Services / Scams
+rag_role: Superseding evidence
+selection_rationale: Creates a deliberate temporal pair showing how an initially false recruitment claim can later become true.
+related_doc_id: TL-034, TL-036
+}]
+
 # RECRUITMENT OF ELECTION SPECIAL POLICE CONSTABLES - Uganda Police Force
 
 # RECRUITMENT OF ELECTION SPECIAL POLICE CONSTABLES

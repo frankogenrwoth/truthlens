@@ -1,3 +1,17 @@
+[{metadata
+source_id: TL-006
+title: Makerere 76th Graduation Ceremony Press Statement
+source_org: Makerere University
+source_url: https://news.mak.ac.ug/2026/01/press-statement-makerere-76th-graduation-ceremony/
+published: 1/28/2026
+document_type: Official university release
+credibility_tier: Tier 1 – Official primary
+corpus_area: Education
+rag_role: Corroborating evidence
+selection_rationale: Provides authoritative confirmation for graduation-related misinformation.
+related_doc_id: TL-032
+}]
+
 # Press Statement: Makerere 76th Graduation Ceremony - Makerere University News
 
 - Mak@100

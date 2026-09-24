@@ -1,3 +1,16 @@
+[{metadata
+source_id: TL-018
+title: Public Service Pension Fund Act 2025
+source_org: Ministry of Public Service
+source_url: https://www.publicservice.go.ug/download/the-public-service-pension-fund-act-2025/
+published: 3/10/2026
+document_type: Official Act publication
+credibility_tier: Tier 1 – Official primary
+corpus_area: Public Services
+rag_role: Authoritative reference
+selection_rationale: Supports factual pension/public-service claims without requiring legal advice.
+}]
+
 # THE PUBLIC SERVICE PENSION FUND ACT 2025 – Ministry of Public Service
 
 ### SIGN IN YOUR ACCOUNT TO HAVE ACCESS TO DIFFERENT FEATURES

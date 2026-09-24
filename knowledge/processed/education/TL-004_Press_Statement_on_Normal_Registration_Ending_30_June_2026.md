@@ -1,3 +1,16 @@
+[{metadata
+source_id: TL-004
+title: Press Statement on Normal Registration Ending 30 June 2026
+source_org: UNEB
+source_url: https://uneb.ac.ug/2026/06/30/press-statement-on-normal-registration-ending-at-midnight-30-06-2026/
+published: 6/30/2026
+document_type: Official press statement
+credibility_tier: Tier 1 – Official primary
+corpus_area: Education
+rag_role: Current evidence
+selection_rationale: Verifies exam registration dates, fees and candidate figures.
+}]
+
 # Press Statement on Normal Registration ending at Midnight 30.06.2026 – UNEB
 
 UGANDA NATIONAL EXAMINATIONS BOARD

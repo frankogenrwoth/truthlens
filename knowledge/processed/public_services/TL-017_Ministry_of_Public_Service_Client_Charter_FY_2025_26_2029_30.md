@@ -1,3 +1,16 @@
+[{metadata
+source_id: TL-017
+title: Ministry of Public Service Client Charter FY 2025/26–2029/30
+source_org: Ministry of Public Service
+source_url: https://www.publicservice.go.ug/download/ministry-of-public-service-client-charter-fy-2025-2026-2029-2030/
+published: 3/6/2026
+document_type: Official client charter
+credibility_tier: Tier 1 – Official primary
+corpus_area: Public Services
+rag_role: Service reference
+selection_rationale: Useful for public-service delivery and citizen-facing service claims.
+}]
+
 # MINISTRY OF PUBLIC SERVICE CLIENT CHARTER FY 2025-2026 / 2029-2030 – Ministry of Public Service
 
 ### SIGN IN YOUR ACCOUNT TO HAVE ACCESS TO DIFFERENT FEATURES

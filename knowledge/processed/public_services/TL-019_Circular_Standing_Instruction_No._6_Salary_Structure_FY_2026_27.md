@@ -1,3 +1,16 @@
+[{metadata
+source_id: TL-019
+title: Circular Standing Instruction No. 6 – Salary Structure FY 2026/27
+source_org: Ministry of Public Service
+source_url: https://www.publicservice.go.ug/download/circular-standing-instruction-csi-no-6-salary-structure-for-fy-2026-2027/
+published: 7/3/2026
+document_type: Official circular
+credibility_tier: Tier 1 – Official primary
+corpus_area: Public Services
+rag_role: Current evidence
+selection_rationale: Useful for verifying circulating public-service salary claims.
+}]
+
 # CIRCULAR STANDING INSTRUCTION CSI NO. 6 SALARY STRUCTURE FOR FY 2026/2027 – Ministry of Public Service
 
 ### SIGN IN YOUR ACCOUNT TO HAVE ACCESS TO DIFFERENT FEATURES

@@ -1,3 +1,17 @@
+[{metadata
+source_id: TL-005
+title: Makerere Semester II Start Date and 76th Graduation Dates Confirmed
+source_org: Makerere University
+source_url: https://news.mak.ac.ug/2026/01/press-release-semester-ii-set-to-start-10th-feb-76th-graduation-dates-confirmed/
+published: 1/20/2026
+document_type: Official university release
+credibility_tier: Tier 1 – Official primary
+corpus_area: Education
+rag_role: Update / conflicting dates
+selection_rationale: Good test of changed institutional dates and source recency.
+related_doc_id: TL-032
+}]
+
 # Press Release: Semester II Set to Start 10th Feb, 76th Graduation Dates Confirmed - Makerere University News
 
 - Mak@100
