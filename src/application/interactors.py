@@ -97,15 +97,26 @@ class InvestigationService:
         # Step 2: Retrieve the most relevant chunks from the controlled corpus.
         results = self.corpus.search(claim, top_k=top_k)
 
-        evidence = [
-            Evidence(
-                source=str(result["source"]),
-                chunk_index=int(result["chunk_index"]),
-                text=str(result["text"]),
-                score=float(result["score"]),
+        evidence = []
+        for result in results:
+            metadata = result.get("metadata") or {}
+            source = str(
+                result.get("source")
+                or metadata.get("source")
+                or metadata.get("source_org")
+                or "unknown"
             )
-            for result in results
-        ]
+            chunk_index = int(result.get("chunk_index", metadata.get("chunk_index", 0)))
+            text = str(result.get("text") or "")
+            score = float(result.get("score", 0.0))
+            evidence.append(
+                Evidence(
+                    source=source,
+                    chunk_index=chunk_index,
+                    text=text,
+                    score=score,
+                )
+            )
 
         # Step 3: Handle the bounded case where the corpus has no evidence.
         if not evidence:
