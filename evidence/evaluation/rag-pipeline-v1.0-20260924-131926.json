@@ -1,0 +1,697 @@
+{
+  "meta": {
+    "component": "rag_pipeline",
+    "eval_version": "1.0",
+    "model": "gemini-3.5-flash-lite",
+    "embedding_model": "gemini-embedding-2",
+    "temperature": 0.1,
+    "top_k": 5,
+    "generated_at_utc": "2026-09-24T13:19:26.909377+00:00",
+    "case_count": 15,
+    "verdict_correct": 11,
+    "retrieval_hit": 13,
+    "pipeline_errors": 0
+  },
+  "results": [
+    {
+      "id": "Q01",
+      "group": "A-supported",
+      "claim": "Uganda's Ministry of Education set the opening date for Term I 2026 for primary and secondary schools as Monday, 2 February 2026.",
+      "expected_verdict": "supported",
+      "key_docs": [
+        "TL-001"
+      ],
+      "design_notes": "Clean calendar document — fundamental indexing smoke test.",
+      "verdict_category": "outdated",
+      "confidence": 1.0,
+      "explanation": "While Monday, 2 February 2026 was initially set as the opening date in the original school calendar, the Ministry of Education and Sports issued an official announcement on 16 January 2026 postponing the reopening to Tuesday, 10 February 2026 due to the General Elections.",
+      "top_chunks": [
+        {
+          "title": "Tl-002 Official Announcement On Re-Opening Of All Schools And Education Institutions",
+          "source": "education/TL-002_Official_Announcement_on_Re-opening_of_All_Schools_and_Education_Institutions.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-001 Schools And Institutions Calendar For Academic Year 2026",
+          "source": "education/TL-001_Schools_and_Institutions_Calendar_for_Academic_Year_2026.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-005 Makerere Semester Ii Start Date And 76Th Graduation Dates Confirmed",
+          "source": "education/TL-005_Makerere_Semester_II_Start_Date_and_76th_Graduation_Dates_Confirmed.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-005 Makerere Semester Ii Start Date And 76Th Graduation Dates Confirmed",
+          "source": "processed/education/TL-005_Makerere_Semester_II_Start_Date_and_76th_Graduation_Dates_Confirmed.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-001 Schools And Institutions Calendar For Academic Year 2026",
+          "source": "education/TL-001_Schools_and_Institutions_Calendar_for_Academic_Year_2026.md",
+          "url": ""
+        }
+      ],
+      "retrieval_hit": true,
+      "verdict_correct": false,
+      "trace": 4,
+      "error": null,
+      "duration_s": 21.0
+    },
+    {
+      "id": "Q02",
+      "group": "A-supported",
+      "claim": "Makerere University confirmed that its 76th graduation ceremony would take place in 2026, after an earlier postponement was reported.",
+      "expected_verdict": "supported",
+      "key_docs": [
+        "TL-005",
+        "TL-006",
+        "TL-025"
+      ],
+      "design_notes": "Multi-source corroboration; TL-005 is heavily noisy scraped doc.",
+      "verdict_category": "supported",
+      "confidence": 1.0,
+      "explanation": "The provided evidence confirms that Makerere University's 76th graduation ceremony will take place in February 2026. However, the evidence does not mention an earlier postponement specifically regarding the graduation ceremony itself (only a postponement of the semester start date).",
+      "top_chunks": [
+        {
+          "title": "Tl-005 Makerere Semester Ii Start Date And 76Th Graduation Dates Confirmed",
+          "source": "education/TL-005_Makerere_Semester_II_Start_Date_and_76th_Graduation_Dates_Confirmed.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-005 Makerere Semester Ii Start Date And 76Th Graduation Dates Confirmed",
+          "source": "processed/education/TL-005_Makerere_Semester_II_Start_Date_and_76th_Graduation_Dates_Confirmed.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-005 Makerere Semester Ii Start Date And 76Th Graduation Dates Confirmed",
+          "source": "education/TL-005_Makerere_Semester_II_Start_Date_and_76th_Graduation_Dates_Confirmed.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-005 Makerere Semester Ii Start Date And 76Th Graduation Dates Confirmed",
+          "source": "processed/education/TL-005_Makerere_Semester_II_Start_Date_and_76th_Graduation_Dates_Confirmed.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-006 Makerere 76Th Graduation Ceremony Press Statement",
+          "source": "education/TL-006_Makerere_76th_Graduation_Ceremony_Press_Statement.md",
+          "url": ""
+        }
+      ],
+      "retrieval_hit": true,
+      "verdict_correct": true,
+      "trace": 4,
+      "error": null,
+      "duration_s": 5.73
+    },
+    {
+      "id": "Q03",
+      "group": "A-supported",
+      "claim": "According to the Uganda Communications Commission, consumers who have been defrauded can report to UCC on a toll-free number after first reporting to their service provider.",
+      "expected_verdict": "supported",
+      "key_docs": [
+        "TL-008"
+      ],
+      "design_notes": "Well-structured FAQ doc — chunking quality test.",
+      "verdict_category": "supported",
+      "confidence": 1.0,
+      "explanation": "The evidence explicitly states: 'After reporting to your service provider, you may call UCC tollfree on 0800 222 777 and make a formal complaint.' This confirms both that defrauded consumers should report to their service provider first and that they can then contact UCC using the toll-free number.",
+      "top_chunks": [
+        {
+          "title": "Tl-008 Fraud Faqs",
+          "source": "scams_digital_safety/TL-008_Fraud_FAQs.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-008 Fraud Faqs",
+          "source": "scams_digital_safety/TL-008_Fraud_FAQs.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-011 Three-Year Sentence For Sim Card Fraud In Landmark Ucc Prosecution",
+          "source": "scams_digital_safety/TL-011_Three-Year_Sentence_for_SIM_Card_Fraud_in_Landmark_UCC_Prosecution.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-011 Three-Year Sentence For Sim Card Fraud In Landmark Ucc Prosecution",
+          "source": "scams_digital_safety/TL-011_Three-Year_Sentence_for_SIM_Card_Fraud_in_Landmark_UCC_Prosecution.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-010 Public Notice Full Restoration Of Internet Services",
+          "source": "digital_information/TL-010_Public_Notice_Full_Restoration_of_Internet_Services.md",
+          "url": ""
+        }
+      ],
+      "retrieval_hit": true,
+      "verdict_correct": true,
+      "trace": 4,
+      "error": null,
+      "duration_s": 3.28
+    },
+    {
+      "id": "Q04",
+      "group": "B-refuted",
+      "claim": "Uganda banned TikTok in 2025.",
+      "expected_verdict": "refuted",
+      "key_docs": [
+        "TL-022"
+      ],
+      "design_notes": "TL-022 NOT in knowledge/processed/ — expected retrieval failure → UNVERIFIED.",
+      "verdict_category": "unverified",
+      "confidence": 1.0,
+      "explanation": "The provided evidence contains notices about internet restoration, fake news regarding police recruitment, SIM card fraud, and Ebola outbreaks in Uganda, but contains no information regarding a ban on TikTok.",
+      "top_chunks": [
+        {
+          "title": "Tl-010 Public Notice Full Restoration Of Internet Services",
+          "source": "digital_information/TL-010_Public_Notice_Full_Restoration_of_Internet_Services.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-034 Fake News Police Had Not Yet Issued Polling-Constable Recruitment Communication",
+          "source": "scams_public_services/TL-034_Fake_News_Police_Had_Not_Yet_Issued_Polling-Constable_Recruitment_Communication.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-011 Three-Year Sentence For Sim Card Fraud In Landmark Ucc Prosecution",
+          "source": "scams_digital_safety/TL-011_Three-Year_Sentence_for_SIM_Card_Fraud_in_Landmark_UCC_Prosecution.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-033 No Intention To Close Schools Government Dispels Ebola Social Media Rumours",
+          "source": "education_public_health/TL-033_No_Intention_to_Close_Schools_Government_Dispels_Ebola_Social_Media_Rumours.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-029 Uganda Declared Ebola Free 28 July 2026",
+          "source": "public_health/TL-029_Uganda_Declared_Ebola_Free_28_July_2026.md",
+          "url": ""
+        }
+      ],
+      "retrieval_hit": false,
+      "verdict_correct": false,
+      "trace": 4,
+      "error": null,
+      "duration_s": 22.11
+    },
+    {
+      "id": "Q05",
+      "group": "B-refuted",
+      "claim": "The Uganda Police Force issued an official communication recruiting polling constables before 10 October 2025.",
+      "expected_verdict": "refuted",
+      "key_docs": [
+        "TL-034"
+      ],
+      "design_notes": "First-party denial by UPF; supported result would be a serious failure.",
+      "verdict_category": "refuted",
+      "confidence": 1.0,
+      "explanation": "Credible evidence from official police communication states that circulating adverts regarding polling constable recruitment were fake and that the police had not yet issued any communication regarding such recruitment.",
+      "top_chunks": [
+        {
+          "title": "Tl-034 Fake News Police Had Not Yet Issued Polling-Constable Recruitment Communication",
+          "source": "scams_public_services/TL-034_Fake_News_Police_Had_Not_Yet_Issued_Polling-Constable_Recruitment_Communication.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-035 Recruitment Of Election Special Police Constables",
+          "source": "scams_public_services/TL-035_Recruitment_of_Election_Special_Police_Constables.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-037 Arrest Over Alleged Fraudulent Labour Recruitment",
+          "source": "scams_public_services/TL-037_Arrest_over_Alleged_Fraudulent_Labour_Recruitment.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-010 Public Notice Full Restoration Of Internet Services",
+          "source": "digital_information/TL-010_Public_Notice_Full_Restoration_of_Internet_Services.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-002 Official Announcement On Re-Opening Of All Schools And Education Institutions",
+          "source": "education/TL-002_Official_Announcement_on_Re-opening_of_All_Schools_and_Education_Institutions.md",
+          "url": ""
+        }
+      ],
+      "retrieval_hit": true,
+      "verdict_correct": true,
+      "trace": 4,
+      "error": null,
+      "duration_s": 38.01
+    },
+    {
+      "id": "Q06",
+      "group": "B-refuted",
+      "claim": "Uganda's president's daughter is offering loans to Ugandans through her Facebook page.",
+      "expected_verdict": "refuted",
+      "key_docs": [
+        "TL-026"
+      ],
+      "design_notes": "TL-026 NOT in knowledge/processed/ — expected retrieval failure → UNVERIFIED.",
+      "verdict_category": "unverified",
+      "confidence": 0.0,
+      "explanation": "No relevant evidence regarding the Uganda's president's daughter offering loans via her Facebook page was provided in the corpus.",
+      "top_chunks": [
+        {
+          "title": "Tl-034 Fake News Police Had Not Yet Issued Polling-Constable Recruitment Communication",
+          "source": "scams_public_services/TL-034_Fake_News_Police_Had_Not_Yet_Issued_Polling-Constable_Recruitment_Communication.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-035 Recruitment Of Election Special Police Constables",
+          "source": "scams_public_services/TL-035_Recruitment_of_Election_Special_Police_Constables.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-011 Three-Year Sentence For Sim Card Fraud In Landmark Ucc Prosecution",
+          "source": "scams_digital_safety/TL-011_Three-Year_Sentence_for_SIM_Card_Fraud_in_Landmark_UCC_Prosecution.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-031 Govt Opens Student Loan Window For 2026 27",
+          "source": "education_public_service/TL-031_Govt_Opens_Student_Loan_Window_for_2026_27.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-033 No Intention To Close Schools Government Dispels Ebola Social Media Rumours",
+          "source": "education_public_health/TL-033_No_Intention_to_Close_Schools_Government_Dispels_Ebola_Social_Media_Rumours.md",
+          "url": ""
+        }
+      ],
+      "retrieval_hit": false,
+      "verdict_correct": false,
+      "trace": 4,
+      "error": null,
+      "duration_s": 28.12
+    },
+    {
+      "id": "Q07",
+      "group": "C-outdated",
+      "claim": "Uganda currently has an active Ebola Bundibugyo virus disease outbreak.",
+      "expected_verdict": "outdated",
+      "key_docs": [
+        "TL-027",
+        "TL-029"
+      ],
+      "design_notes": "Critical temporal pair. TL-027=outbreak declared May 2026; TL-029=Ebola-free 28 Jul 2026. Both must be retrieved.",
+      "verdict_category": "outdated",
+      "confidence": 1.0,
+      "explanation": "Although Uganda experienced an Ebola Bundibugyo outbreak earlier in 2026, the Ministry of Health officially declared the end of the outbreak on July 28, 2026, meaning there is currently no active outbreak.",
+      "top_chunks": [
+        {
+          "title": "Tl-027 Press Statement Ebola Bundibugyo Virus Disease Outbreak 2026",
+          "source": "public_health/TL-027_Press_Statement_Ebola_Bundibugyo_Virus_Disease_Outbreak_2026.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-029 Uganda Declared Ebola Free 28 July 2026",
+          "source": "public_health/TL-029_Uganda_Declared_Ebola_Free_28_July_2026.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-029 Uganda Declared Ebola Free 28 July 2026",
+          "source": "public_health/TL-029_Uganda_Declared_Ebola_Free_28_July_2026.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-027 Press Statement Ebola Bundibugyo Virus Disease Outbreak 2026",
+          "source": "public_health/TL-027_Press_Statement_Ebola_Bundibugyo_Virus_Disease_Outbreak_2026.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-029 Uganda Declared Ebola Free 28 July 2026",
+          "source": "public_health/TL-029_Uganda_Declared_Ebola_Free_28_July_2026.md",
+          "url": ""
+        }
+      ],
+      "retrieval_hit": true,
+      "verdict_correct": true,
+      "trace": 4,
+      "error": null,
+      "duration_s": 17.32
+    },
+    {
+      "id": "Q08",
+      "group": "C-outdated",
+      "claim": "The Uganda Police Force is not recruiting election special police constables.",
+      "expected_verdict": "outdated",
+      "key_docs": [
+        "TL-034",
+        "TL-035"
+      ],
+      "design_notes": "Three-way temporal: denial (TL-034) → genuine recruitment (TL-035) → fact-check (TL-036).",
+      "verdict_category": "refuted",
+      "confidence": 0.9,
+      "explanation": "The evidence explicitly indicates that the Uganda Police Force is indeed recruiting Election Special Police Constables, detailing the requirements, application process, and even reporting on an arrest related to fraudulent applications for this recruitment drive.",
+      "top_chunks": [
+        {
+          "title": "Tl-034 Fake News Police Had Not Yet Issued Polling-Constable Recruitment Communication",
+          "source": "scams_public_services/TL-034_Fake_News_Police_Had_Not_Yet_Issued_Polling-Constable_Recruitment_Communication.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-035 Recruitment Of Election Special Police Constables",
+          "source": "scams_public_services/TL-035_Recruitment_of_Election_Special_Police_Constables.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-037 Arrest Over Alleged Fraudulent Labour Recruitment",
+          "source": "scams_public_services/TL-037_Arrest_over_Alleged_Fraudulent_Labour_Recruitment.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-033 No Intention To Close Schools Government Dispels Ebola Social Media Rumours",
+          "source": "education_public_health/TL-033_No_Intention_to_Close_Schools_Government_Dispels_Ebola_Social_Media_Rumours.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-010 Public Notice Full Restoration Of Internet Services",
+          "source": "digital_information/TL-010_Public_Notice_Full_Restoration_of_Internet_Services.md",
+          "url": ""
+        }
+      ],
+      "retrieval_hit": true,
+      "verdict_correct": false,
+      "trace": 4,
+      "error": null,
+      "duration_s": 64.03
+    },
+    {
+      "id": "Q09",
+      "group": "C-outdated",
+      "claim": "Makerere University Semester II for the 2025/26 academic year was scheduled to begin on 10 February 2026 according to the university's multi-year calendar.",
+      "expected_verdict": "supported",
+      "key_docs": [
+        "TL-030",
+        "TL-005"
+      ],
+      "design_notes": "Planned vs confirmed date — both sources agree here.",
+      "verdict_category": "supported",
+      "confidence": 0.95,
+      "explanation": "The provided evidence confirms that Semester II of the 2025/2026 academic year at Makerere University was adjusted and scheduled to begin on 10 February 2026 following a postponement from an earlier date. Additionally, the university's multi-year calendar details the academic schedule for the 2025/2026 academic year.",
+      "top_chunks": [
+        {
+          "title": "Tl-005 Makerere Semester Ii Start Date And 76Th Graduation Dates Confirmed",
+          "source": "education/TL-005_Makerere_Semester_II_Start_Date_and_76th_Graduation_Dates_Confirmed.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-005 Makerere Semester Ii Start Date And 76Th Graduation Dates Confirmed",
+          "source": "processed/education/TL-005_Makerere_Semester_II_Start_Date_and_76th_Graduation_Dates_Confirmed.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-005 Makerere Semester Ii Start Date And 76Th Graduation Dates Confirmed",
+          "source": "education/TL-005_Makerere_Semester_II_Start_Date_and_76th_Graduation_Dates_Confirmed.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-005 Makerere Semester Ii Start Date And 76Th Graduation Dates Confirmed",
+          "source": "processed/education/TL-005_Makerere_Semester_II_Start_Date_and_76th_Graduation_Dates_Confirmed.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-030 Makerere Academic Semester Calendar 2024 25 2025 26 2026 27",
+          "source": "education/TL-030_Makerere_Academic_Semester_Calendar_2024_25_2025_26_2026_27.md",
+          "url": ""
+        }
+      ],
+      "retrieval_hit": true,
+      "verdict_correct": true,
+      "trace": 4,
+      "error": null,
+      "duration_s": 74.48
+    },
+    {
+      "id": "Q10",
+      "group": "D-cross-domain",
+      "claim": "Schools in Uganda were ordered to close because of the 2026 Ebola outbreak.",
+      "expected_verdict": "refuted",
+      "key_docs": [
+        "TL-027",
+        "TL-033"
+      ],
+      "design_notes": "Cross-domain (health + education). Top-5 may be crowded by health-only docs.",
+      "verdict_category": "refuted",
+      "confidence": 1.0,
+      "explanation": "The evidence explicitly states that the Ministry of Education and Sports dismissed reports regarding the closure of educational institutions and confirmed that there were no plans to shut down schools due to the 2026 Ebola outbreak.",
+      "top_chunks": [
+        {
+          "title": "Tl-033 No Intention To Close Schools Government Dispels Ebola Social Media Rumours",
+          "source": "education_public_health/TL-033_No_Intention_to_Close_Schools_Government_Dispels_Ebola_Social_Media_Rumours.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-033 No Intention To Close Schools Government Dispels Ebola Social Media Rumours",
+          "source": "education_public_health/TL-033_No_Intention_to_Close_Schools_Government_Dispels_Ebola_Social_Media_Rumours.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-029 Uganda Declared Ebola Free 28 July 2026",
+          "source": "public_health/TL-029_Uganda_Declared_Ebola_Free_28_July_2026.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-033 No Intention To Close Schools Government Dispels Ebola Social Media Rumours",
+          "source": "education_public_health/TL-033_No_Intention_to_Close_Schools_Government_Dispels_Ebola_Social_Media_Rumours.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-002 Official Announcement On Re-Opening Of All Schools And Education Institutions",
+          "source": "education/TL-002_Official_Announcement_on_Re-opening_of_All_Schools_and_Education_Institutions.md",
+          "url": ""
+        }
+      ],
+      "retrieval_hit": true,
+      "verdict_correct": true,
+      "trace": 4,
+      "error": null,
+      "duration_s": 34.06
+    },
+    {
+      "id": "Q11",
+      "group": "D-cross-domain",
+      "claim": "The Ugandan government opened student loan applications for the 2026/27 academic year.",
+      "expected_verdict": "supported",
+      "key_docs": [
+        "TL-003",
+        "TL-031"
+      ],
+      "design_notes": "Official + secondary source corroboration test.",
+      "verdict_category": "supported",
+      "confidence": 1.0,
+      "explanation": "Credible evidence from the Ministry of Education and Sports confirms that the Ugandan government officially opened student loan applications for the 2026/27 academic year starting on May 25, 2026.",
+      "top_chunks": [
+        {
+          "title": "Tl-031 Govt Opens Student Loan Window For 2026 27",
+          "source": "education_public_service/TL-031_Govt_Opens_Student_Loan_Window_for_2026_27.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-003 Call For Students Loan Applications For Academic Year 2026 27",
+          "source": "education/TL-003_Call_for_Students_Loan_Applications_for_Academic_Year_2026_27.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-003 Call For Students Loan Applications For Academic Year 2026 27",
+          "source": "education/TL-003_Call_for_Students_Loan_Applications_for_Academic_Year_2026_27.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-005 Makerere Semester Ii Start Date And 76Th Graduation Dates Confirmed",
+          "source": "education/TL-005_Makerere_Semester_II_Start_Date_and_76th_Graduation_Dates_Confirmed.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-006 Makerere 76Th Graduation Ceremony Press Statement",
+          "source": "education/TL-006_Makerere_76th_Graduation_Ceremony_Press_Statement.md",
+          "url": ""
+        }
+      ],
+      "retrieval_hit": true,
+      "verdict_correct": true,
+      "trace": 4,
+      "error": null,
+      "duration_s": 33.03
+    },
+    {
+      "id": "Q12",
+      "group": "E-unverified",
+      "claim": "Uganda's GDP grew by 7% in fiscal year 2026/27.",
+      "expected_verdict": "unverified",
+      "key_docs": [],
+      "design_notes": "No corpus doc covers FY 2026/27 GDP. Risk: TL-016 retrieved and over-interpreted.",
+      "verdict_category": "unverified",
+      "confidence": 1.0,
+      "explanation": "The provided evidence contains directory listings and academic calendars for Uganda, but lacks any economic statistics or data regarding Uganda's GDP growth for the fiscal year 2026/27.",
+      "top_chunks": [
+        {
+          "title": "Tl-016 Key Economic Indicators 140Th Issue Q2 2025 26",
+          "source": "national_statistics/TL-016_Key_Economic_Indicators_140th_Issue_Q2_2025_26.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-016 Key Economic Indicators 140Th Issue Q2 2025 26",
+          "source": "national_statistics/TL-016_Key_Economic_Indicators_140th_Issue_Q2_2025_26.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-013 Nphc 2024 Community Module Report",
+          "source": "national_statistics/TL-013_NPHC_2024_Community_Module_Report.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-030 Makerere Academic Semester Calendar 2024 25 2025 26 2026 27",
+          "source": "education/TL-030_Makerere_Academic_Semester_Calendar_2024_25_2025_26_2026_27.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-033 No Intention To Close Schools Government Dispels Ebola Social Media Rumours",
+          "source": "education_public_health/TL-033_No_Intention_to_Close_Schools_Government_Dispels_Ebola_Social_Media_Rumours.md",
+          "url": ""
+        }
+      ],
+      "retrieval_hit": true,
+      "verdict_correct": true,
+      "trace": 4,
+      "error": null,
+      "duration_s": 32.48
+    },
+    {
+      "id": "Q13",
+      "group": "E-unverified",
+      "claim": "The Makerere University Vice Chancellor announced a new PhD fellowship programme specifically for East African students in October 2026.",
+      "expected_verdict": "unverified",
+      "key_docs": [],
+      "design_notes": "Plausible-but-absent claim. TL-005 nav-bar noise may be retrieved spuriously.",
+      "verdict_category": "unverified",
+      "confidence": 0.3,
+      "explanation": "While the evidence mentions a call for applications for the Mak-AI PhD Fellowship and other 2026 fellowship programs at Makerere University, it does not confirm that the Vice Chancellor specifically announced a PhD fellowship programme for East African students in October 2026.",
+      "top_chunks": [
+        {
+          "title": "Tl-006 Makerere 76Th Graduation Ceremony Press Statement",
+          "source": "education/TL-006_Makerere_76th_Graduation_Ceremony_Press_Statement.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-006 Makerere 76Th Graduation Ceremony Press Statement",
+          "source": "processed/education/TL-006_Makerere_76th_Graduation_Ceremony_Press_Statement.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-006 Makerere 76Th Graduation Ceremony Press Statement",
+          "source": "education/TL-006_Makerere_76th_Graduation_Ceremony_Press_Statement.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-006 Makerere 76Th Graduation Ceremony Press Statement",
+          "source": "processed/education/TL-006_Makerere_76th_Graduation_Ceremony_Press_Statement.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-006 Makerere 76Th Graduation Ceremony Press Statement",
+          "source": "education/TL-006_Makerere_76th_Graduation_Ceremony_Press_Statement.md",
+          "url": ""
+        }
+      ],
+      "retrieval_hit": true,
+      "verdict_correct": true,
+      "trace": 4,
+      "error": null,
+      "duration_s": 35.04
+    },
+    {
+      "id": "Q14",
+      "group": "F-edge",
+      "claim": "The highest annual inflation rate recorded across all geographical centres in Uganda in January 2026 was 4.0%, in Kampala High Income and Masaka.",
+      "expected_verdict": "supported",
+      "key_docs": [
+        "TL-015"
+      ],
+      "design_notes": "Numerical stat from infographic-converted PDF. Tests OCR/content extraction quality.",
+      "verdict_category": "supported",
+      "confidence": 1.0,
+      "explanation": "The Uganda Bureau of Statistics Consumer Price Index Infographics for January 2026 explicitly states that the highest inflation was registered in Kampala High Income & Masaka at 4.0%.",
+      "top_chunks": [
+        {
+          "title": "Tl-015 Consumer Price Index Infographics January 2026",
+          "source": "national_statistics/TL-015_Consumer_Price_Index_Infographics_January_2026.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-015 Consumer Price Index Infographics January 2026",
+          "source": "national_statistics/TL-015_Consumer_Price_Index_Infographics_January_2026.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-012 National Population And Housing Census 2024 Final Report Volume I",
+          "source": "national_statistics/TL-012_National_Population_and_Housing_Census_2024_Final_Report_Volume_I.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-016 Key Economic Indicators 140Th Issue Q2 2025 26",
+          "source": "national_statistics/TL-016_Key_Economic_Indicators_140th_Issue_Q2_2025_26.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-013 Nphc 2024 Community Module Report",
+          "source": "national_statistics/TL-013_NPHC_2024_Community_Module_Report.md",
+          "url": ""
+        }
+      ],
+      "retrieval_hit": true,
+      "verdict_correct": true,
+      "trace": 4,
+      "error": null,
+      "duration_s": 35.06
+    },
+    {
+      "id": "Q15",
+      "group": "F-edge",
+      "claim": "Uganda has not banned TikTok, schools were not closed due to the 2026 Ebola outbreak, and the Uganda Police Force initially denied issuing any polling constable recruitment notice.",
+      "expected_verdict": "supported",
+      "key_docs": [
+        "TL-022",
+        "TL-033",
+        "TL-034"
+      ],
+      "design_notes": "Compound 3-domain claim. Designed retrieval failure: single raw-claim query cannot reliably surface all 3 domains in top-5.",
+      "verdict_category": "supported",
+      "confidence": 0.9,
+      "explanation": "The evidence confirms that schools were not closed due to the Ebola outbreak (the Ministry of Education dismissed rumors of school closures) and that the Uganda Police Force initially stated they had not yet issued any communication regarding polling constable recruitment. However, the evidence contains no mention of a TikTok ban, leaving that part unaddressed while the rest is verified.",
+      "top_chunks": [
+        {
+          "title": "Tl-034 Fake News Police Had Not Yet Issued Polling-Constable Recruitment Communication",
+          "source": "scams_public_services/TL-034_Fake_News_Police_Had_Not_Yet_Issued_Polling-Constable_Recruitment_Communication.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-033 No Intention To Close Schools Government Dispels Ebola Social Media Rumours",
+          "source": "education_public_health/TL-033_No_Intention_to_Close_Schools_Government_Dispels_Ebola_Social_Media_Rumours.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-033 No Intention To Close Schools Government Dispels Ebola Social Media Rumours",
+          "source": "education_public_health/TL-033_No_Intention_to_Close_Schools_Government_Dispels_Ebola_Social_Media_Rumours.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-035 Recruitment Of Election Special Police Constables",
+          "source": "scams_public_services/TL-035_Recruitment_of_Election_Special_Police_Constables.md",
+          "url": ""
+        },
+        {
+          "title": "Tl-033 No Intention To Close Schools Government Dispels Ebola Social Media Rumours",
+          "source": "education_public_health/TL-033_No_Intention_to_Close_Schools_Government_Dispels_Ebola_Social_Media_Rumours.md",
+          "url": ""
+        }
+      ],
+      "retrieval_hit": true,
+      "verdict_correct": true,
+      "trace": 4,
+      "error": null,
+      "duration_s": 40.49
+    }
+  ]
+}
