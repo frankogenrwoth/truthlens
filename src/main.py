@@ -94,7 +94,7 @@ def main(argv: list[str] | None = None) -> None:
     container = Container()
     container.settings.override(settings)
     if container.service() is None:
-        print("ERROR: InvestigationService not implemented yet — nothing to run.",
+        print("ERROR: Claim-verification workflow is not available — nothing to run.",
               file=sys.stderr)
         sys.exit(1)
     result = container.service().execute(args.claim)

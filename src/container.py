@@ -14,7 +14,6 @@ from __future__ import annotations
 from dependency_injector import containers, providers
 
 from src.adapters.langchain_text_adapter import LangChainTextAdapter
-from src.application.interactors import InvestigationService
 from src.application.usecases.analyze_claim_usecase import AnalyzeClaimUseCase
 from src.application.usecases.index_corpus_usecase import IndexCorpusUseCase
 from src.config import ROOT_DIR, Settings
@@ -102,14 +101,6 @@ class Container(containers.DeclarativeContainer):
         embedder=embeddings,
     )
 
-    # --- Grounded answer service for the direct app workflow ---
-    investigation_service = providers.Singleton(
-        InvestigationService,
-        llm=llm,
-        prompts=prompt_loader,
-        corpus=corpus,
-    )
-
     # --- Claim-verification workflow (LangGraph pipeline) ---
     langchain_text_adapter = providers.Singleton(
         LangChainTextAdapter,
@@ -122,9 +113,6 @@ class Container(containers.DeclarativeContainer):
     service = providers.Singleton(
         AnalyzeClaimUseCase,
         workflow=langchain_text_adapter,
-        llm=llm,
-        prompts=prompt_loader,
-        corpus=corpus,
     )
     indexer = providers.Singleton(
         IndexCorpusUseCase,
