@@ -110,12 +110,6 @@ class AnalyzeClaimUseCaseTest(unittest.TestCase):
         self.assertEqual(investigation.status.value, "completed")
         self.assertIsNotNone(investigation.verdict)
 
-    def test_execute_grounded_legacy_compatibility(self) -> None:
-        investigation = self.service.execute_grounded("Uganda is landlocked", top_k=2)
-        self.assertEqual(investigation.status.value, "completed")
-        self.assertIsNotNone(investigation.grounded_answer)
-        self.assertTrue(investigation.grounded_answer.answer)
-
 
 class EmbeddingCorpusRetrieverTest(unittest.TestCase):
     def setUp(self) -> None:

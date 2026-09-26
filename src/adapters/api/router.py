@@ -20,7 +20,7 @@ from src.container import Container
 
 SERVICE_NOT_READY = HTTPException(
     status_code=501,
-    detail="InvestigationService is not implemented yet — wired to the port only.",
+    detail="Claim-verification workflow is not wired yet.",
 )
 STORE_NOT_READY = HTTPException(
     status_code=501,
