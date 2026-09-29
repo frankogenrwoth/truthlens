@@ -13,8 +13,8 @@ from typing import Any, Protocol, TypeVar, runtime_checkable
 from src.domain.models import (
     CorpusDocument,
     Investigation,
+    RetrievalMode,
     WebSearchResponse,
-    WebSearchResult,
 )
 
 T = TypeVar("T")
@@ -105,7 +105,12 @@ class ClaimAnalysisWorkflow(Protocol):
     application layer depends on this port and never on LangChain/LangGraph.
     """
 
-    def run(self, claim: str) -> Investigation: ...
+    def run(
+        self,
+        claim: str,
+        *,
+        mode: RetrievalMode = RetrievalMode.GROUNDED,
+    ) -> Investigation: ...
 
 
 @runtime_checkable

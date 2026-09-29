@@ -21,18 +21,22 @@ from typing import Any, Callable, TypedDict
 
 from pydantic import BaseModel, Field
 
-from src.application.interfaces import LLMPort, Message, PromptStore, SearchPort
+from src.application.interfaces import LLMPort, Message, PromptStore
 from src.domain.models import (
     Claim,
     ClaimAnalysis,
     EvidenceDocument,
     Investigation,
     InvestigationStatus,
+    RetrievalMode,
     SourceReference,
     Verdict,
     VerdictCategory,
     WebSearchResponse,
 )
+from src.domain.permissions import AgentExecutionContext
+from src.infrastructure.tool_gateway import ToolGateway
+
 
 PROMPT_CLAIM_ANALYZER = "claim_analyzer"
 PROMPT_VERDICT_GENERATOR = "verdict_generator"
@@ -45,6 +49,7 @@ class InvestigationState(TypedDict, total=False):
     """Shared state threaded through the pipeline by LangGraph."""
 
     claim: str
+    mode: RetrievalMode
     analysis: ClaimAnalysis | None
     evidence: EvidenceDocumentList
     web_answer: str | None
@@ -89,15 +94,19 @@ def build_analyze_claim_node(llm: LLMPort, prompts: PromptStore) -> NodeCallable
     return analyze_claim
 
 
-def build_retrieve_evidence_node(retriever: Any) -> NodeCallable:
+def build_retrieve_evidence_node(tools: ToolGateway) -> NodeCallable:
     """Node 2 — gather evidence documents from the controlled corpus.
 
     Deterministic retrieval: the claim itself is the query. Retrieval
     stays free of LLM calls so evidence provenance is always traceable.
+    Unauthorized modes raise `PermissionError` (defense in depth).
     """
 
     def retrieve_evidence(state: dict[str, Any]) -> dict[str, Any]:
-        raw_results = retriever.search(state["claim"], top_k=5)
+        context = _execution_context(state)
+        raw_results = tools.execute_corpus_search(
+            context, state["claim"], top_k=5
+        )
         evidence = [
             EvidenceDocument(
                 title=item["title"],
@@ -118,22 +127,26 @@ def build_retrieve_evidence_node(retriever: Any) -> NodeCallable:
     return retrieve_evidence
 
 
-def build_web_search_node(search: SearchPort) -> NodeCallable:
-    """Node 3 — live open-web search via Tavily (or the mock search port).
+def build_web_search_node(tools: ToolGateway) -> NodeCallable:
+    """Node 3 — live open-web search via the authorized search port.
 
     Appends web hits to existing corpus evidence and stores Tavily's
     ``include_answer`` summary on ``web_answer`` for the verdict step.
-    Failures are non-fatal: the pipeline continues with corpus evidence only.
+    Transport failures are non-fatal; permission denials are not swallowed.
     """
 
     def web_search(state: dict[str, Any]) -> dict[str, Any]:
         claim = state["claim"]
+        context = _execution_context(state)
         try:
-            response = search.search(
+            response = tools.execute_web_search(
+                context,
                 claim,
                 search_depth="advanced",
                 include_answer="basic",
             )
+        except PermissionError:
+            raise
         except Exception:  # noqa: BLE001 — live search must not abort the pipeline
             response = WebSearchResponse(query=claim, answer=None, results=[])
 
@@ -235,6 +248,7 @@ def build_finalize_node() -> NodeCallable:
 
     def finalize(state: dict[str, Any]) -> dict[str, Any]:
         now = datetime.now(timezone.utc)
+        context = _execution_context(state)
         investigation = Investigation(
             id=uuid.uuid4().hex,
             claim=Claim(text=state["claim"]),
@@ -242,8 +256,10 @@ def build_finalize_node() -> NodeCallable:
             steps_taken=state.get("steps", 0) + 1,
             created_at=now,
             completed_at=now,
+            mode=context.mode,
             analysis=state.get("analysis"),
             verdict=state.get("verdict"),
+            evidence=list(state.get("evidence") or []),
         )
         return {
             "investigation": investigation,
@@ -297,9 +313,13 @@ def _category(value: str) -> VerdictCategory:
 def _evidence_context(evidence: EvidenceDocumentList) -> str:
     if not evidence:
         return "No relevant evidence found."
-    return "\n\n".join(
-        f"[{item.source}] ({item.score} score) {item.text}" for item in evidence
-    )
+    parts: list[str] = []
+    for item in evidence:
+        url = f" url={item.url}" if item.url else ""
+        parts.append(
+            f"[{item.source}]{url} ({item.score:.3f} score) {item.text}"
+        )
+    return "\n\n".join(parts)
 
 
 def _parse_unstructured(text: str) -> ClaimAnalysis:
@@ -316,6 +336,16 @@ def _parse_unstructured(text: str) -> ClaimAnalysis:
         )
     except (json.JSONDecodeError, TypeError, ValueError):
         return ClaimAnalysis(claim_summary=text.strip())
+
+
+def _execution_context(state: dict[str, Any]) -> AgentExecutionContext:
+    raw_mode = state.get("mode", RetrievalMode.GROUNDED)
+    mode = (
+        raw_mode
+        if isinstance(raw_mode, RetrievalMode)
+        else RetrievalMode(str(raw_mode))
+    )
+    return AgentExecutionContext(mode=mode)
 
 
 def _trace(state: dict[str, Any], node: str) -> list[dict[str, Any]]:
