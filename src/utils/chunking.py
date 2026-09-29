@@ -127,18 +127,28 @@ def _strip_boilerplate(markdown: str) -> str:
 # Markdown structure
 # ---------------------------------------------------------------------------
 
+_SUBSECTION_RE = re.compile(r"^\*\*\(\d+[A-Z]?\)\*\*")
+
+
+def _heading_path(stack: list[tuple[int, str]]) -> str:
+    """Join stacked headings into a multi-line path for chunk prefixes."""
+    if not stack:
+        return ""
+    return "\n".join(heading for _, heading in stack)
+
+
 def _split_sections(markdown: str) -> list[tuple[str, str]]:
     """Split Markdown into heading-aware sections in reading order.
 
     Each result is:
         (heading_context, section_body)
 
-    The most recent Markdown heading is retained so that chunks generated from
-    the section can carry that context.
+    ``heading_context`` is the full ancestor path (e.g. Part + section), not
+    only the most recent heading, so legislation chunks can cite like lawyers.
     """
     sections: list[tuple[str, str]] = []
 
-    current_heading = ""
+    stack: list[tuple[int, str]] = []
     current_lines: list[str] = []
 
     def flush() -> None:
@@ -147,7 +157,7 @@ def _split_sections(markdown: str) -> list[tuple[str, str]]:
         body = "\n".join(current_lines).strip()
 
         if body:
-            sections.append((current_heading, body))
+            sections.append((_heading_path(stack), body))
 
         current_lines = []
 
@@ -159,11 +169,13 @@ def _split_sections(markdown: str) -> list[tuple[str, str]]:
         if heading_match:
             flush()
 
-            hashes = heading_match.group(1)
+            level = len(heading_match.group(1))
             heading_text = heading_match.group(2).strip()
+            heading = f"{'#' * level} {heading_text}"
 
-            # Preserve the original Markdown heading level.
-            current_heading = f"{hashes} {heading_text}"
+            while stack and stack[-1][0] >= level:
+                stack.pop()
+            stack.append((level, heading))
             continue
 
         current_lines.append(line)
@@ -171,6 +183,57 @@ def _split_sections(markdown: str) -> list[tuple[str, str]]:
     flush()
 
     return sections
+
+
+def _split_legal_subsections(body: str) -> list[str] | None:
+    """Split a section body into numbered subsection units when present.
+
+    Returns ``None`` when the body has no ``**(N)**`` markers so callers can
+    fall back to paragraph packing. Lettered ``(a)`` / ``(i)`` children stay
+    with their parent numbered subsection.
+    """
+    lines = body.splitlines()
+    has_subsection = any(_SUBSECTION_RE.match(line.strip()) for line in lines)
+    if not has_subsection:
+        return None
+
+    units: list[str] = []
+    preamble: list[str] = []
+    current: list[str] = []
+
+    def flush_current() -> None:
+        nonlocal current
+        text = "\n".join(current).strip()
+        if text:
+            units.append(text)
+        current = []
+
+    for line in lines:
+        stripped = line.strip()
+        if _SUBSECTION_RE.match(stripped):
+            if current:
+                flush_current()
+            elif preamble:
+                # Leading intro before the first numbered subsection.
+                intro = "\n".join(preamble).strip()
+                if intro:
+                    units.append(intro)
+                preamble = []
+            current = [line]
+            continue
+
+        if current:
+            current.append(line)
+        else:
+            preamble.append(line)
+
+    flush_current()
+    if preamble and not units:
+        intro = "\n".join(preamble).strip()
+        if intro:
+            units.append(intro)
+
+    return units or None
 
 
 # ---------------------------------------------------------------------------
@@ -296,55 +359,75 @@ def _chunk_section(
     max_words: int = TARGET_WORDS,
     overlap_words: int = OVERLAP_WORDS,
 ) -> list[str]:
-    """Split one Markdown section while retaining its heading context."""
-    paragraphs = [
-        paragraph.strip()
-        for paragraph in re.split(r"\n\s*\n", body)
-        if paragraph.strip()
-    ]
+    """Split one Markdown section while retaining its heading context.
 
-    if not paragraphs:
-        return []
+    When the body contains numbered legislation subsections (``**(1)**``),
+    each subsection becomes its own unit and is never packed with a sibling
+    subsection. Sections without those markers keep paragraph packing.
+    """
+    legal_units = _split_legal_subsections(body)
 
-    # First ensure that no individual paragraph exceeds the target.
-    units: list[str] = []
+    if legal_units is not None:
+        # One retrieval unit per numbered subsection; only split further when
+        # a single subsection exceeds the target size.
+        raw_chunks: list[str] = []
+        for unit in legal_units:
+            if _word_count(unit) > max_words:
+                pieces = _split_oversized_text(unit, max_words=max_words)
+                pieces = _apply_overlap(pieces, overlap_words=overlap_words)
+                raw_chunks.extend(pieces)
+            else:
+                raw_chunks.append(unit)
+    else:
+        paragraphs = [
+            paragraph.strip()
+            for paragraph in re.split(r"\n\s*\n", body)
+            if paragraph.strip()
+        ]
 
-    for paragraph in paragraphs:
-        if _word_count(paragraph) > max_words:
-            units.extend(
-                _split_oversized_text(
-                    paragraph,
-                    max_words=max_words,
+        if not paragraphs:
+            return []
+
+        # First ensure that no individual paragraph exceeds the target.
+        units: list[str] = []
+
+        for paragraph in paragraphs:
+            if _word_count(paragraph) > max_words:
+                units.extend(
+                    _split_oversized_text(
+                        paragraph,
+                        max_words=max_words,
+                    )
                 )
-            )
-        else:
-            units.append(paragraph)
+            else:
+                units.append(paragraph)
 
-    raw_chunks: list[str] = []
-    current: list[str] = []
-    current_words = 0
+        raw_chunks = []
+        current: list[str] = []
+        current_words = 0
 
-    for unit in units:
-        unit_words = _word_count(unit)
+        for unit in units:
+            unit_words = _word_count(unit)
 
-        if current and current_words + unit_words > max_words:
+            if current and current_words + unit_words > max_words:
+                raw_chunks.append("\n\n".join(current).strip())
+                current = [unit]
+                current_words = unit_words
+            else:
+                current.append(unit)
+                current_words += unit_words
+
+        if current:
             raw_chunks.append("\n\n".join(current).strip())
-            current = [unit]
-            current_words = unit_words
-        else:
-            current.append(unit)
-            current_words += unit_words
 
-    if current:
-        raw_chunks.append("\n\n".join(current).strip())
+        raw_chunks = _apply_overlap(
+            raw_chunks,
+            overlap_words=overlap_words,
+        )
 
-    raw_chunks = _apply_overlap(
-        raw_chunks,
-        overlap_words=overlap_words,
-    )
-
-    # Every chunk receives its section heading so that the embedding retains
-    # the context even when a long section produces several chunks.
+    # Every chunk receives its section heading path so that the embedding
+    # retains Part + section context even when a long section produces several
+    # chunks.
     output: list[str] = []
 
     for chunk in raw_chunks:
@@ -368,13 +451,15 @@ def chunk_markdown(text: str) -> list[str]:
 
     Strategy:
       1. Remove known webpage boilerplate conservatively.
-      2. Split content using Markdown headings.
-      3. Preserve the heading with every resulting chunk.
-      4. Prefer paragraph boundaries.
-      5. Split oversized paragraphs at sentence boundaries.
+      2. Split content using Markdown headings, keeping the ancestor path.
+      3. Preserve the heading path with every resulting chunk.
+      4. For legislation, emit one chunk per numbered ``**(N)**`` subsection
+         (lettered children stay with their parent); otherwise pack paragraphs.
+      5. Split oversized units at sentence boundaries.
       6. Fall back to word boundaries for unusually long sentences.
-      7. Target approximately 512 tokens per chunk.
-      8. Carry approximately 50 tokens of overlap between adjacent chunks.
+      7. Target approximately 512 tokens per chunk (within a single unit).
+      8. Carry approximately 50 tokens of overlap between adjacent packed
+         paragraph chunks (not across distinct legal subsections).
 
     Returns:
         A list of chunk strings suitable for `client.embed_many(chunks)`.
