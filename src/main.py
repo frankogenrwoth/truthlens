@@ -23,6 +23,7 @@ from fastapi.responses import RedirectResponse
 from src.adapters.api.router import build_api_router
 from src.config import Settings, load_settings
 from src.container import Container
+from src.domain.models import RetrievalMode
 
 APP_NAME = "TruthLens"
 API_PREFIX = "/api/v1"
@@ -72,6 +73,7 @@ def _format_investigation(result) -> str:
     lines.append("TruthLens claim report")
     lines.append("═" * 64)
     lines.append(f"Claim     : {result.claim.text}")
+    lines.append(f"Mode      : {result.mode.value}")
     lines.append(f"Status    : {result.status.value}")
     lines.append(f"Steps     : {result.steps_taken}")
     if result.analysis is not None:
@@ -86,6 +88,19 @@ def _format_investigation(result) -> str:
             lines.append("Propositions:")
             for item in result.analysis.propositions:
                 lines.append(f"  • {item}")
+    if result.evidence:
+        lines.append(rule)
+        lines.append("Evidence")
+        lines.append(rule)
+        for index, item in enumerate(result.evidence, start=1):
+            lines.append(f"  [{index}] [{item.source}] {item.title}")
+            if item.url:
+                lines.append(f"      {item.url}")
+            preview = (item.text or "").strip().replace("\n", " ")
+            if len(preview) > 160:
+                preview = preview[:157] + "..."
+            if preview:
+                lines.append(f"      {preview}")
     if result.verdict is not None:
         lines.append(rule)
         lines.append("Verdict")
@@ -132,6 +147,15 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="print the raw investigation JSON instead of a formatted report",
     )
+    parser.add_argument(
+        "--mode",
+        choices=[m.value for m in RetrievalMode],
+        default=RetrievalMode.GROUNDED.value,
+        help=(
+            "evidence workflow: grounded (corpus+web), ungrounded (web only), "
+            "corpus-only (corpus only)"
+        ),
+    )
     args = parser.parse_args(argv)
 
     settings = load_settings()
@@ -158,7 +182,10 @@ def main(argv: list[str] | None = None) -> None:
         print("ERROR: Claim-verification workflow is not available — nothing to run.",
               file=sys.stderr)
         sys.exit(1)
-    result = container.service().execute(args.claim)
+    result = container.service().execute(
+        args.claim,
+        mode=RetrievalMode(args.mode),
+    )
     if args.json:
         print(json.dumps(dataclasses.asdict(result), indent=2, default=str))
     else:

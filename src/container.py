@@ -32,6 +32,7 @@ from src.infrastructure.persistence import SqliteEmbeddingStore
 from src.infrastructure.prompt_loader import PromptLoader
 from src.infrastructure.prompter import InteractiveMetadataPrompter
 from src.infrastructure.search_client import MockSearchClient, TavilySearchClient
+from src.infrastructure.tool_gateway import ToolGateway
 from src.infrastructure.vector_corpus import EmbeddingCorpusRetriever
 
 
@@ -109,13 +110,19 @@ class Container(containers.DeclarativeContainer):
         embedder=embeddings,
     )
 
+    # --- Authorized tool access (mode permissions enforced at call time) ---
+    tool_gateway = providers.Singleton(
+        ToolGateway,
+        search=search_client,
+        corpus=corpus,
+    )
+
     # --- Claim-verification workflow (LangGraph pipeline) ---
     langchain_text_adapter = providers.Singleton(
         LangChainTextAdapter,
         llm=llm,
         prompts=prompt_loader,
-        retriever=corpus,
-        search=search_client,
+        tools=tool_gateway,
     )
 
     # --- Use cases ---

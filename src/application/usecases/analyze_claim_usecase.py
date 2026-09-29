@@ -1,8 +1,8 @@
 """AnalyzeClaimUseCase — drive the claim-verification workflow.
 
-Accepts a factual claim, delegates execution to the injected
-`ClaimAnalysisWorkflow` port (implemented by the LangGraph pipeline
-adapter), and returns the completed `domain.Investigation`.
+Accepts a factual claim and a retrieval mode, delegates execution to the
+injected `ClaimAnalysisWorkflow` port (implemented by the LangGraph
+pipeline adapter), and returns the completed `domain.Investigation`.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from src.application.interfaces import (
     LLMPort,
     PromptStore,
 )
-from src.domain.models import Investigation
+from src.domain.models import Investigation, RetrievalMode
 
 
 class AnalyzeClaimUseCase:
@@ -32,6 +32,11 @@ class AnalyzeClaimUseCase:
         self.prompts = prompts
         self.corpus = corpus
 
-    def execute(self, claim: str) -> Investigation:
-        """Analyse, retrieve for, and verdict on `claim`."""
-        return self.workflow.run(claim)
+    def execute(
+        self,
+        claim: str,
+        *,
+        mode: RetrievalMode = RetrievalMode.GROUNDED,
+    ) -> Investigation:
+        """Analyse and verdict on `claim` using the selected retrieval mode."""
+        return self.workflow.run(claim, mode=mode)

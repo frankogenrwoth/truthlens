@@ -14,6 +14,18 @@ class InvestigationStatus(str, enum.Enum):
     FAILED = "failed"
 
 
+class RetrievalMode(str, enum.Enum):
+    """Where the agent is allowed to retrieve grounding evidence from.
+
+    The mode is the authorization policy for retrieval tools — it does not
+    describe verdict quality. Permissions are derived via `ToolPermissions`.
+    """
+
+    GROUNDED = "grounded"  # corpus + web
+    UNGROUNDED = "ungrounded"  # web only
+    CORPUS_ONLY = "corpus-only"  # corpus only
+
+
 class VerdictCategory(str, enum.Enum):
     """Bounded, evidence-based assessment of a claim."""
 
@@ -50,8 +62,10 @@ class Investigation:
     steps_taken: int
     created_at: datetime
     completed_at: datetime | None = None
+    mode: RetrievalMode = RetrievalMode.GROUNDED
     analysis: ClaimAnalysis | None = None
     verdict: Verdict | None = None
+    evidence: list[EvidenceDocument] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
