@@ -81,6 +81,7 @@ class IndexJobResult:
     total_chunks: int
 
 
+# this is the contract for the document search tool
 @dataclass(frozen=True)
 class EvidenceDocument:
     """A retrieved document excerpt used to assess a claim."""
@@ -91,6 +92,31 @@ class EvidenceDocument:
     text: str = ""
     score: float = 0.0
     metadata: dict[str, str] = field(default_factory=dict)
+
+
+# contract for the open web search tool
+@dataclass(frozen=True)
+class WebSearchResult:
+    """A returned web search result (typically from Tavily)."""
+
+    title: str
+    url: str
+    content: str = ""
+    score: float = 0.0
+    published_date: str | None = None
+    favicon: str | None = None
+    result_id: str | None = None
+
+
+@dataclass(frozen=True)
+class WebSearchResponse:
+    """Full Tavily-style search payload used by the live web-search node."""
+
+    query: str
+    answer: str | None = None
+    results: list[WebSearchResult] = field(default_factory=list)
+    response_time: float | None = None
+    request_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -116,4 +142,3 @@ class Verdict:
     confidence: float | None = None
     explanation: str = ""
     citations: list[SourceReference] = field(default_factory=list)
-

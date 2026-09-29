@@ -10,7 +10,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Protocol, TypeVar, runtime_checkable
 
-from src.domain.models import CorpusDocument, Investigation
+from src.domain.models import (
+    CorpusDocument,
+    Investigation,
+    WebSearchResponse,
+    WebSearchResult,
+)
 
 T = TypeVar("T")
 
@@ -75,6 +80,20 @@ class PromptStore(Protocol):
     """Port for fetching versioned prompt templates by name."""
 
     def get(self, name: str) -> str: ...
+
+
+@runtime_checkable
+class SearchPort(Protocol):
+    """Port for open-web search (e.g. Tavily)."""
+
+    def search(
+        self,
+        query: str,
+        *,
+        search_depth: str = "advanced",
+        max_results: int = 5,
+        include_answer: bool | str = "basic",
+    ) -> WebSearchResponse: ...
 
 
 @runtime_checkable
