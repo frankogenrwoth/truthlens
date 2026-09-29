@@ -2,13 +2,13 @@
 
 Each `build_*_node` returns a plain callable that takes the shared
 `InvestigationState` TypedDict and returns a partial-state dict of the
-keys it writes. Dependencies (`LLMPort`, `PromptStore`, retriever) are
-injected at factory construction time so the graph builder stays a pure
+keys it writes. Dependencies (`LLMPort`, `PromptStore`, retriever, search)
+are injected at factory construction time so the graph builder stays a pure
 composition function.
 
 Pipeline shape (linear):
 
-    analyze_claim -> retrieve_evidence -> draft_verdict -> finalize
+    analyze_claim -> retrieve_evidence -> web_search -> draft_verdict -> finalize
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from typing import Any, Callable, TypedDict
 
 from pydantic import BaseModel, Field
 
-from src.application.interfaces import LLMPort, Message, PromptStore
+from src.application.interfaces import LLMPort, Message, PromptStore, SearchPort
 from src.domain.models import (
     Claim,
     ClaimAnalysis,
@@ -31,6 +31,7 @@ from src.domain.models import (
     SourceReference,
     Verdict,
     VerdictCategory,
+    WebSearchResponse,
 )
 
 PROMPT_CLAIM_ANALYZER = "claim_analyzer"
@@ -46,6 +47,7 @@ class InvestigationState(TypedDict, total=False):
     claim: str
     analysis: ClaimAnalysis | None
     evidence: EvidenceDocumentList
+    web_answer: str | None
     verdict: Verdict | None
     investigation: Investigation | None
     steps: int
@@ -116,8 +118,54 @@ def build_retrieve_evidence_node(retriever: Any) -> NodeCallable:
     return retrieve_evidence
 
 
+def build_web_search_node(search: SearchPort) -> NodeCallable:
+    """Node 3 — live open-web search via Tavily (or the mock search port).
+
+    Appends web hits to existing corpus evidence and stores Tavily's
+    ``include_answer`` summary on ``web_answer`` for the verdict step.
+    Failures are non-fatal: the pipeline continues with corpus evidence only.
+    """
+
+    def web_search(state: dict[str, Any]) -> dict[str, Any]:
+        claim = state["claim"]
+        try:
+            response = search.search(
+                claim,
+                search_depth="advanced",
+                include_answer="basic",
+            )
+        except Exception:  # noqa: BLE001 — live search must not abort the pipeline
+            response = WebSearchResponse(query=claim, answer=None, results=[])
+
+        web_docs = [
+            EvidenceDocument(
+                title=item.title,
+                source="web_search",
+                url=item.url,
+                text=item.content,
+                score=float(item.score),
+                metadata={
+                    "source_type": "web_search",
+                    "result_id": item.result_id or "",
+                    "published_date": item.published_date or "",
+                    "favicon": item.favicon or "",
+                },
+            )
+            for item in response.results
+        ]
+        evidence = [*(state.get("evidence") or []), *web_docs]
+        return {
+            "evidence": evidence,
+            "web_answer": response.answer,
+            "steps": state.get("steps", 0) + 1,
+            "trace": _trace(state, "web_search"),
+        }
+
+    return web_search
+
+
 def build_draft_verdict_node(llm: LLMPort, prompts: PromptStore) -> NodeCallable:
-    """Node 3 — assess the claim against the retrieved evidence."""
+    """Node 4 — assess the claim against corpus + web evidence."""
 
     def draft_verdict(state: dict[str, Any]) -> dict[str, Any]:
         evidence: EvidenceDocumentList = state.get("evidence", [])
@@ -136,7 +184,10 @@ def build_draft_verdict_node(llm: LLMPort, prompts: PromptStore) -> NodeCallable
                 "verdict": Verdict(
                     category=VerdictCategory.UNVERIFIED,
                     confidence=None,
-                    explanation="No relevant evidence was found in the controlled corpus.",
+                    explanation=(
+                        "No relevant evidence was found in the controlled "
+                        "corpus or live web search."
+                    ),
                     citations=citations,
                 ),
                 "steps": state.get("steps", 0) + 1,
@@ -152,6 +203,12 @@ def build_draft_verdict_node(llm: LLMPort, prompts: PromptStore) -> NodeCallable
             if analysis is not None
             else "ANALYSIS\n(not available)"
         )
+        web_answer = state.get("web_answer")
+        web_blurb = (
+            f"WEB SEARCH SUMMARY\n{web_answer}\n\n"
+            if web_answer
+            else ""
+        )
         evidence_blurb = _evidence_context(evidence)
         messages: list[Message] = [
             {"role": "system", "content": prompt},
@@ -159,7 +216,7 @@ def build_draft_verdict_node(llm: LLMPort, prompts: PromptStore) -> NodeCallable
                 "role": "user",
                 "content": (
                     f"CLAIM\n{claim}\n\n{analysis_blurb}\n\n"
-                    f"EVIDENCE\n{evidence_blurb}"
+                    f"{web_blurb}EVIDENCE\n{evidence_blurb}"
                 ),
             },
         ]
@@ -174,7 +231,7 @@ def build_draft_verdict_node(llm: LLMPort, prompts: PromptStore) -> NodeCallable
 
 
 def build_finalize_node() -> NodeCallable:
-    """Node 4 — assemble the completed `domain.Investigation`."""
+    """Node 5 — assemble the completed `domain.Investigation`."""
 
     def finalize(state: dict[str, Any]) -> dict[str, Any]:
         now = datetime.now(timezone.utc)
@@ -239,7 +296,7 @@ def _category(value: str) -> VerdictCategory:
 
 def _evidence_context(evidence: EvidenceDocumentList) -> str:
     if not evidence:
-        return "No relevant evidence found in the controlled corpus."
+        return "No relevant evidence found."
     return "\n\n".join(
         f"[{item.source}] ({item.score} score) {item.text}" for item in evidence
     )

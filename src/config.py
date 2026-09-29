@@ -47,6 +47,7 @@ class Settings:
     embedding_dimensions: int = 3072
     embedding_db_path: str = str(ROOT_DIR / "embeddings.db")
 
+    search_provider: str = "mock"
     tavily_api_key: str = ""
 
     max_iterations: int = 5
@@ -128,6 +129,11 @@ def load_settings(env_file: Path | str | None = None) -> Settings:
         embedding_model=os.getenv("EMBEDDING_MODEL", "gemini-embedding-2"),
         embedding_dimensions=_int(os.getenv("EMBEDDING_DIMENSIONS"), 3072),
         embedding_db_path=_root_relative(os.getenv("EMBEDDING_DB_PATH", "embeddings.db")),
+        search_provider=(
+            "tavily"
+            if (os.getenv("TAVILY_API_KEY") or "").strip()
+            else "mock"
+        ),
         tavily_api_key=os.getenv("TAVILY_API_KEY", ""),
         max_iterations=_int(os.getenv("MAX_ITERATIONS"), 5),
         max_search_queries=_int(os.getenv("MAX_SEARCH_QUERIES"), 3),

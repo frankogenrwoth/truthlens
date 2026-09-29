@@ -10,7 +10,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.application.interfaces import ClaimAnalysisWorkflow, LLMPort, PromptStore
+from src.application.interfaces import (
+    ClaimAnalysisWorkflow,
+    LLMPort,
+    PromptStore,
+    SearchPort,
+)
 from src.domain.models import Investigation
 from src.infrastructure.pipeline.graph import build_pipeline_graph
 
@@ -24,8 +29,9 @@ class LangChainTextAdapter(ClaimAnalysisWorkflow):
         llm: LLMPort,
         prompts: PromptStore,
         retriever: Any,
+        search: SearchPort,
     ) -> None:
-        self._graph = build_pipeline_graph(llm, prompts, retriever)
+        self._graph = build_pipeline_graph(llm, prompts, retriever, search)
 
     def run(self, claim: str) -> Investigation:
         """Create and execute the workflow for `claim`.

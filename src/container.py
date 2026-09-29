@@ -31,6 +31,7 @@ from src.infrastructure.llm_client import (
 from src.infrastructure.persistence import SqliteEmbeddingStore
 from src.infrastructure.prompt_loader import PromptLoader
 from src.infrastructure.prompter import InteractiveMetadataPrompter
+from src.infrastructure.search_client import MockSearchClient, TavilySearchClient
 from src.infrastructure.vector_corpus import EmbeddingCorpusRetriever
 
 
@@ -56,8 +57,15 @@ class Container(containers.DeclarativeContainer):
         ),
     )
 
-    # TODO(week 3): external web search tool
-    search = providers.Object(None)
+    # --- External web search (Tavily) ---
+    search_client = providers.Selector(
+        settings.provided.search_provider,
+        tavily=providers.Singleton(
+            TavilySearchClient,
+            api_key=settings.provided.tavily_api_key,
+        ),
+        mock=providers.Singleton(MockSearchClient),
+    )
 
     # --- Embeddings ---
     embeddings = providers.Selector(
@@ -107,6 +115,7 @@ class Container(containers.DeclarativeContainer):
         llm=llm,
         prompts=prompt_loader,
         retriever=corpus,
+        search=search_client,
     )
 
     # --- Use cases ---
