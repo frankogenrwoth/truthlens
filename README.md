@@ -94,8 +94,29 @@ By default the indexer scans the whole `knowledge/` tree (`corpus/` + `processed
 # Verify a claim from the CLI
 python -m src "Uganda is one of the largest coffee producers in Africa"
 
+# Ask before the run saves its result (any side-effecting tool)
+python -m src --approve-tools "Uganda is one of the largest coffee producers in Africa"
+
 # Start the HTTP API — interactive docs at http://localhost:8000/docs
 python -m src --serve --reload
+```
+
+### Human approval
+
+Saving a finished investigation is the pipeline's one side-effecting step, so it can run behind a
+consent gate. Set `TOOL_APPROVAL_REQUIRED=true` (or pass `--approve-tools` / `--no-approve-tools`
+per run):
+
+- **CLI:** the run pauses at the end and asks before writing. Answer `n` and the verdict is still
+  returned — only the save is skipped.
+- **HTTP API:** nobody can be prompted, so the gate assumes approval and the write proceeds.
+
+The question framework behind it (`YES_NO`, numbered `CHOICE`, and free-text `TEXT`, each parsed
+and re-prompted on bad input) lives in `src/domain/interaction.py` and
+`src/infrastructure/user_interaction.py`. Try it end to end:
+
+```bash
+python scripts/demo_user_interaction.py
 ```
 
 ## Contributing
