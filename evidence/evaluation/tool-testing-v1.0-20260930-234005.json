@@ -1,0 +1,71 @@
+{
+  "meta": {
+    "component": "tool_testing",
+    "version": "1.0",
+    "generated_at_utc": "2026-09-30T23:40:05.517032+00:00",
+    "case_count": 6,
+    "passed": 5
+  },
+  "results": [
+    {
+      "id": "T01",
+      "name": "Corpus search — happy path",
+      "scenario": "corpus-only mode, valid query 'Ebola outbreak Uganda 2026', top_k=3",
+      "expected": "list of ≥1 EvidenceDocument dicts with text and score",
+      "actual": "3 chunks returned; top score 0.648",
+      "passed": true,
+      "notes": "",
+      "duration_s": 10.18
+    },
+    {
+      "id": "T02",
+      "name": "Web search — happy path",
+      "scenario": "ungrounded mode, valid query",
+      "expected": "WebSearchResponse with results",
+      "actual": "EXCEPTION: HTTPSConnectionPool(host='api.tavily.com', port=443): Max retries exceeded with url: /search (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1028)')))",
+      "passed": false,
+      "notes": "",
+      "duration_s": 2.42
+    },
+    {
+      "id": "T03",
+      "name": "Missing / empty query parameter",
+      "scenario": "empty string to corpus search; whitespace-only to web search",
+      "expected": "corpus returns []; web raises ValueError",
+      "actual": "corpus('') → 0 results (expected 0) | web('   ') → ValueError raised correctly: query must be a non-empty string",
+      "passed": true,
+      "notes": "",
+      "duration_s": 0.0
+    },
+    {
+      "id": "T04",
+      "name": "Unauthorized tool call",
+      "scenario": "web_search called in corpus-only mode",
+      "expected": "PermissionError raised",
+      "actual": "PermissionError: web search is not permitted in mode 'corpus-only'",
+      "passed": true,
+      "notes": "Authorization correctly denied",
+      "duration_s": 0.0
+    },
+    {
+      "id": "T05",
+      "name": "Unavailable service (mock / no results)",
+      "scenario": "MockSearchClient used; query 'Uganda TikTok ban 2025'",
+      "expected": "WebSearchResponse with empty results list, no exception",
+      "actual": "WebSearchResponse: results=[], answer=None",
+      "passed": true,
+      "notes": "MockSearchClient simulates offline / no-results scenario",
+      "duration_s": 0.0
+    },
+    {
+      "id": "T06",
+      "name": "Corpus unavailable (missing index file)",
+      "scenario": "EMBEDDING_DB_PATH points to non-existent file",
+      "expected": "Returns [] without raising",
+      "actual": "Returned 0 results (expected 0)",
+      "passed": true,
+      "notes": "EmbeddingCorpusRetriever drift guard handles missing db gracefully",
+      "duration_s": 0.01
+    }
+  ]
+}
