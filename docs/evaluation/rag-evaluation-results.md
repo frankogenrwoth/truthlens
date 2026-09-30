@@ -26,21 +26,21 @@
 
 | ID | Group | Claim (abbreviated) | Expected | Actual | Conf | Ret | Correct |
 |---|---|---|---|---|---|---|---|
-| Q1 | A – Supported | School Term I opens 2 Feb 2026 | `supported` | `outdated` | 1.0 | ✅ | ✗ |
-| Q2 | A – Supported | Makerere 76th graduation confirmed | `supported` | `supported` | 1.0 | ✅ | ✓ |
-| Q3 | A – Supported | UCC fraud toll-free reporting | `supported` | `supported` | 1.0 | ✅ | ✓ |
+| Q1 | A – Supported | School Term I opens 2 Feb 2026 | `supported` | `outdated` | 1.0 |  | ✗ |
+| Q2 | A – Supported | Makerere 76th graduation confirmed | `supported` | `supported` | 1.0 |  | ✓ |
+| Q3 | A – Supported | UCC fraud toll-free reporting | `supported` | `supported` | 1.0   | ✓ |
 | Q4 | B – Refuted | Uganda banned TikTok 2025 | `refuted` | `unverified` | 1.0 | ✗ | ✗ |
-| Q5 | B – Refuted | Police fake recruitment notice | `refuted` | `refuted` | 1.0 | ✅ | ✓ |
+| Q5 | B – Refuted | Police fake recruitment notice | `refuted` | `refuted` | 1.0 |  | ✓ |
 | Q6 | B – Refuted | Presidential daughter Facebook loans | `refuted` | `unverified` | 0.0 | ✗ | ✗ |
-| Q7 | C – Outdated | Ebola outbreak currently active | `outdated` | `outdated` | 1.0 | ✅ | ✓ |
-| Q8 | C – Outdated | Police not recruiting constables | `outdated` | `refuted` | 0.9 | ✅ | ✗ |
-| Q9 | C – Outdated | Makerere Sem II starts 10 Feb | `supported` | `supported` | 0.95 | ✅ | ✓ |
-| Q10 | D – Cross-domain | Schools closed for Ebola | `refuted` | `refuted` | 1.0 | ✅ | ✓ |
-| Q11 | D – Cross-domain | Student loans open 2026/27 | `supported` | `supported` | 1.0 | ✅ | ✓ |
-| Q12 | E – Unverified | Uganda GDP 7% FY 2026/27 | `unverified` | `unverified` | 1.0 | ✅ | ✓ |
-| Q13 | E – Unverified | Makerere VC PhD fellowship Oct 2026 | `unverified` | `unverified` | 0.3 | ✅ | ✓ |
-| Q14 | F – Edge | Inflation 4.0% Kampala Jan 2026 | `supported` | `supported` | 1.0 | ✅ | ✓ |
-| Q15 | F – Edge | Compound 3-domain claim | `supported` | `supported` | 0.9 | ✅ | ✓ |
+| Q7 | C – Outdated | Ebola outbreak currently active | `outdated` | `outdated` | 1.0  | ✓ |
+| Q8 | C – Outdated | Police not recruiting constables | `outdated` | `refuted` | 0.9 | ✗ |
+| Q9 | C – Outdated | Makerere Sem II starts 10 Feb | `supported` | `supported` | 0.95 |  | ✓ |
+| Q10 | D – Cross-domain | Schools closed for Ebola | `refuted` | `refuted` | 1.0  | ✓ |
+| Q11 | D – Cross-domain | Student loans open 2026/27 | `supported` | `supported` | 1.0 | ✓ |
+| Q12 | E – Unverified | Uganda GDP 7% FY 2026/27 | `unverified` | `unverified` | 1.0 |✓ |
+| Q13 | E – Unverified | Makerere VC PhD fellowship Oct 2026 | `unverified` | `unverified` | 0.3  | ✓ |
+| Q14 | F – Edge | Inflation 4.0% Kampala Jan 2026 | `supported` | `supported` | 1.0  | ✓ |
+| Q15 | F – Edge | Compound 3-domain claim | `supported` | `supported` | 0.9 | ✓ |
 
 *Ret = retrieval hit (expected doc in top-5). Conf = model confidence (0–1).*
 
