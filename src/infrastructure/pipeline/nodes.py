@@ -2,13 +2,13 @@
 
 Each `build_*_node` returns a plain callable that takes the shared
 `InvestigationState` TypedDict and returns a partial-state dict of the
-keys it writes. Dependencies (`LLMPort`, `PromptStore`, retriever) are
-injected at factory construction time so the graph builder stays a pure
+keys it writes. Dependencies (`LLMPort`, `PromptStore`, retriever, search)
+are injected at factory construction time so the graph builder stays a pure
 composition function.
 
 Pipeline shape (linear):
 
-    analyze_claim -> retrieve_evidence -> draft_verdict -> finalize
+    analyze_claim -> retrieve_evidence -> web_search -> draft_verdict -> finalize
 """
 
 from __future__ import annotations
@@ -28,10 +28,15 @@ from src.domain.models import (
     EvidenceDocument,
     Investigation,
     InvestigationStatus,
+    RetrievalMode,
     SourceReference,
     Verdict,
     VerdictCategory,
+    WebSearchResponse,
 )
+from src.domain.permissions import AgentExecutionContext
+from src.infrastructure.tool_gateway import ToolGateway
+
 
 PROMPT_CLAIM_ANALYZER = "claim_analyzer"
 PROMPT_VERDICT_GENERATOR = "verdict_generator"
@@ -44,8 +49,10 @@ class InvestigationState(TypedDict, total=False):
     """Shared state threaded through the pipeline by LangGraph."""
 
     claim: str
+    mode: RetrievalMode
     analysis: ClaimAnalysis | None
     evidence: EvidenceDocumentList
+    web_answer: str | None
     verdict: Verdict | None
     investigation: Investigation | None
     steps: int
@@ -87,15 +94,19 @@ def build_analyze_claim_node(llm: LLMPort, prompts: PromptStore) -> NodeCallable
     return analyze_claim
 
 
-def build_retrieve_evidence_node(retriever: Any) -> NodeCallable:
+def build_retrieve_evidence_node(tools: ToolGateway) -> NodeCallable:
     """Node 2 — gather evidence documents from the controlled corpus.
 
     Deterministic retrieval: the claim itself is the query. Retrieval
     stays free of LLM calls so evidence provenance is always traceable.
+    Unauthorized modes raise `PermissionError` (defense in depth).
     """
 
     def retrieve_evidence(state: dict[str, Any]) -> dict[str, Any]:
-        raw_results = retriever.search(state["claim"], top_k=5)
+        context = _execution_context(state)
+        raw_results = tools.execute_corpus_search(
+            context, state["claim"], top_k=5
+        )
         evidence = [
             EvidenceDocument(
                 title=item["title"],
@@ -116,8 +127,58 @@ def build_retrieve_evidence_node(retriever: Any) -> NodeCallable:
     return retrieve_evidence
 
 
+def build_web_search_node(tools: ToolGateway) -> NodeCallable:
+    """Node 3 — live open-web search via the authorized search port.
+
+    Appends web hits to existing corpus evidence and stores Tavily's
+    ``include_answer`` summary on ``web_answer`` for the verdict step.
+    Transport failures are non-fatal; permission denials are not swallowed.
+    """
+
+    def web_search(state: dict[str, Any]) -> dict[str, Any]:
+        claim = state["claim"]
+        context = _execution_context(state)
+        try:
+            response = tools.execute_web_search(
+                context,
+                claim,
+                search_depth="advanced",
+                include_answer="basic",
+            )
+        except PermissionError:
+            raise
+        except Exception:  # noqa: BLE001 — live search must not abort the pipeline
+            response = WebSearchResponse(query=claim, answer=None, results=[])
+
+        web_docs = [
+            EvidenceDocument(
+                title=item.title,
+                source="web_search",
+                url=item.url,
+                text=item.content,
+                score=float(item.score),
+                metadata={
+                    "source_type": "web_search",
+                    "result_id": item.result_id or "",
+                    "published_date": item.published_date or "",
+                    "favicon": item.favicon or "",
+                },
+            )
+            for item in response.results
+        ]
+        evidence = [*(state.get("evidence") or []), *web_docs]
+        return {
+            "evidence": evidence,
+            "web_answer": response.answer,
+            "steps": state.get("steps", 0) + 1,
+            "trace": _trace(state, "web_search"),
+        }
+
+    return web_search
+
+
 def build_draft_verdict_node(llm: LLMPort, prompts: PromptStore) -> NodeCallable:
-    """Node 3 — assess the claim against the retrieved evidence."""
+    """Node 4 — assess the claim against corpus + web evidence."""
 
     def draft_verdict(state: dict[str, Any]) -> dict[str, Any]:
         evidence: EvidenceDocumentList = state.get("evidence", [])
@@ -136,7 +197,10 @@ def build_draft_verdict_node(llm: LLMPort, prompts: PromptStore) -> NodeCallable
                 "verdict": Verdict(
                     category=VerdictCategory.UNVERIFIED,
                     confidence=None,
-                    explanation="No relevant evidence was found in the controlled corpus.",
+                    explanation=(
+                        "No relevant evidence was found in the controlled "
+                        "corpus or live web search."
+                    ),
                     citations=citations,
                 ),
                 "steps": state.get("steps", 0) + 1,
@@ -152,6 +216,12 @@ def build_draft_verdict_node(llm: LLMPort, prompts: PromptStore) -> NodeCallable
             if analysis is not None
             else "ANALYSIS\n(not available)"
         )
+        web_answer = state.get("web_answer")
+        web_blurb = (
+            f"WEB SEARCH SUMMARY\n{web_answer}\n\n"
+            if web_answer
+            else ""
+        )
         evidence_blurb = _evidence_context(evidence)
         messages: list[Message] = [
             {"role": "system", "content": prompt},
@@ -159,7 +229,7 @@ def build_draft_verdict_node(llm: LLMPort, prompts: PromptStore) -> NodeCallable
                 "role": "user",
                 "content": (
                     f"CLAIM\n{claim}\n\n{analysis_blurb}\n\n"
-                    f"EVIDENCE\n{evidence_blurb}"
+                    f"{web_blurb}EVIDENCE\n{evidence_blurb}"
                 ),
             },
         ]
@@ -174,10 +244,11 @@ def build_draft_verdict_node(llm: LLMPort, prompts: PromptStore) -> NodeCallable
 
 
 def build_finalize_node() -> NodeCallable:
-    """Node 4 — assemble the completed `domain.Investigation`."""
+    """Node 5 — assemble the completed `domain.Investigation`."""
 
     def finalize(state: dict[str, Any]) -> dict[str, Any]:
         now = datetime.now(timezone.utc)
+        context = _execution_context(state)
         investigation = Investigation(
             id=uuid.uuid4().hex,
             claim=Claim(text=state["claim"]),
@@ -185,8 +256,10 @@ def build_finalize_node() -> NodeCallable:
             steps_taken=state.get("steps", 0) + 1,
             created_at=now,
             completed_at=now,
+            mode=context.mode,
             analysis=state.get("analysis"),
             verdict=state.get("verdict"),
+            evidence=list(state.get("evidence") or []),
         )
         return {
             "investigation": investigation,
@@ -239,10 +312,14 @@ def _category(value: str) -> VerdictCategory:
 
 def _evidence_context(evidence: EvidenceDocumentList) -> str:
     if not evidence:
-        return "No relevant evidence found in the controlled corpus."
-    return "\n\n".join(
-        f"[{item.source}] ({item.score} score) {item.text}" for item in evidence
-    )
+        return "No relevant evidence found."
+    parts: list[str] = []
+    for item in evidence:
+        url = f" url={item.url}" if item.url else ""
+        parts.append(
+            f"[{item.source}]{url} ({item.score:.3f} score) {item.text}"
+        )
+    return "\n\n".join(parts)
 
 
 def _parse_unstructured(text: str) -> ClaimAnalysis:
@@ -259,6 +336,16 @@ def _parse_unstructured(text: str) -> ClaimAnalysis:
         )
     except (json.JSONDecodeError, TypeError, ValueError):
         return ClaimAnalysis(claim_summary=text.strip())
+
+
+def _execution_context(state: dict[str, Any]) -> AgentExecutionContext:
+    raw_mode = state.get("mode", RetrievalMode.GROUNDED)
+    mode = (
+        raw_mode
+        if isinstance(raw_mode, RetrievalMode)
+        else RetrievalMode(str(raw_mode))
+    )
+    return AgentExecutionContext(mode=mode)
 
 
 def _trace(state: dict[str, Any], node: str) -> list[dict[str, Any]]:

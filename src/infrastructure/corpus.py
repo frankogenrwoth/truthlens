@@ -88,8 +88,8 @@ class SimpleCorpusRetriever:
         files: list[Path] = []
 
         if corpus_dir.exists():
-            files.extend(sorted(corpus_dir.glob("*.md")))
-            files.extend(sorted(corpus_dir.glob("*.txt")))
+            files.extend(sorted(corpus_dir.rglob("*.md")))
+            files.extend(sorted(corpus_dir.rglob("*.txt")))
 
         files = [path for path in files if path.name not in NON_SOURCE_FILES]
 

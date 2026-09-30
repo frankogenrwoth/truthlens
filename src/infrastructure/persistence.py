@@ -66,12 +66,25 @@ CREATE TABLE IF NOT EXISTS index_meta (
 """
 
 
+_PARTIAL_PREFIX = "partial:"
+
+
 def _pack_embedding(vector: list[float]) -> bytes:
     return struct.pack(f"<{len(vector)}f", *vector)
 
 
 def _unpack_embedding(blob: bytes) -> list[float]:
     return list(struct.unpack(f"<{len(blob) // 4}f", blob))
+
+
+def _is_complete_hash(value: str) -> bool:
+    return bool(value) and not value.startswith(_PARTIAL_PREFIX)
+
+
+def _pending_hash(value: str) -> str | None:
+    if value.startswith(_PARTIAL_PREFIX):
+        return value[len(_PARTIAL_PREFIX) :]
+    return None
 
 
 class SqliteEmbeddingStore(AbstractContextManager["SqliteEmbeddingStore"]):
@@ -157,12 +170,61 @@ class SqliteEmbeddingStore(AbstractContextManager["SqliteEmbeddingStore"]):
     # --- chunk reads / writes ----------------------------------------------
 
     def file_hashes(self) -> dict[str, str]:
-        """Return {source: content_hash} for every source with stored chunks."""
+        """Return {source: content_hash} for every *completed* source.
+
+        In-progress sources use a ``partial:<hash>`` marker and are omitted so
+        they can be resumed instead of treated as finished.
+        """
         rows = self._raw.execute(
-            "SELECT source, MAX(content_hash) AS content_hash "
-            "FROM chunks GROUP BY source"
+            "SELECT source, content_hash FROM sources"
         ).fetchall()
-        return {row["source"]: row["content_hash"] for row in rows}
+        return {
+            row["source"]: row["content_hash"]
+            for row in rows
+            if _is_complete_hash(row["content_hash"])
+        }
+
+    def source_progress(self, source: str) -> dict[str, Any] | None:
+        """Return resume state for an incomplete source, else ``None``.
+
+        Completed sources and unknown paths return ``None``. Incomplete rows
+        include ``pending_hash`` (the content hash being indexed) and the set
+        of ``chunk_indices`` already written.
+        """
+        row = self._raw.execute(
+            "SELECT content_hash FROM sources WHERE source = ?",
+            (source,),
+        ).fetchone()
+        if row is None:
+            return None
+        pending = _pending_hash(row["content_hash"])
+        if pending is None:
+            # Legacy interrupted rows used an empty hash — treat any chunks as
+            # resumable only when we cannot prove completion.
+            if row["content_hash"] == "":
+                indices = self._raw.execute(
+                    "SELECT chunk_index FROM chunks WHERE source = ? "
+                    "ORDER BY chunk_index",
+                    (source,),
+                ).fetchall()
+                if not indices:
+                    return None
+                return {
+                    "pending_hash": "",
+                    "chunk_indices": {
+                        int(item["chunk_index"]) for item in indices
+                    },
+                }
+            return None
+        indices = self._raw.execute(
+            "SELECT chunk_index FROM chunks WHERE source = ? "
+            "ORDER BY chunk_index",
+            (source,),
+        ).fetchall()
+        return {
+            "pending_hash": pending,
+            "chunk_indices": {int(item["chunk_index"]) for item in indices},
+        }
 
     def replace_source(
         self,
@@ -185,29 +247,48 @@ class SqliteEmbeddingStore(AbstractContextManager["SqliteEmbeddingStore"]):
         `original_text` are upserted into `sources`, so every chunk row in
         `source` can be joined back to the source metadata and full text.
         """
-        metadata = metadata or {}
-        try:
-            self._raw.execute("DELETE FROM chunks WHERE source = ?", (source,))
-            self._raw.executemany(
-                "INSERT INTO chunks "
-                "(source, heading_path, chunk_index, text, embedding, "
-                " model, dimensions, content_hash, indexed_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                [
-                    (
-                        source,
-                        row.get("heading_path", ""),
-                        row["chunk_index"],
-                        row["text"],
-                        _pack_embedding(row["embedding"]),
-                        model,
-                        dimensions,
-                        content_hash,
-                        indexed_at,
-                    )
-                    for row in rows
-                ],
+        self.begin_source(
+            source=source,
+            content_hash=content_hash,
+            indexed_at=indexed_at,
+            metadata=metadata or {},
+            original_text=original_text,
+            clear=True,
+        )
+        for row in rows:
+            self.append_chunk(
+                source=source,
+                chunk_index=row["chunk_index"],
+                text=row["text"],
+                embedding=row["embedding"],
+                model=model,
+                dimensions=dimensions,
+                indexed_at=indexed_at,
+                heading_path=row.get("heading_path", ""),
             )
+        self.finalize_source(source=source, content_hash=content_hash)
+        return len(rows)
+
+    def begin_source(
+        self,
+        *,
+        source: str,
+        content_hash: str,
+        indexed_at: str,
+        metadata: dict[str, str] | None = None,
+        original_text: str = "",
+        clear: bool = True,
+    ) -> None:
+        """Prepare ``source`` for indexing (optionally clearing old chunks).
+
+        Stores ``partial:<content_hash>`` until ``finalize_source`` so a crash
+        mid-file can resume against the same document hash.
+        """
+        metadata = metadata or {}
+        marker = f"{_PARTIAL_PREFIX}{content_hash}"
+        try:
+            if clear:
+                self._raw.execute("DELETE FROM chunks WHERE source = ?", (source,))
             self._raw.execute(
                 "INSERT INTO sources "
                 "(source, title, metadata, original_text, content_hash, indexed_at) "
@@ -223,7 +304,7 @@ class SqliteEmbeddingStore(AbstractContextManager["SqliteEmbeddingStore"]):
                     metadata.get("title", ""),
                     json.dumps(metadata, ensure_ascii=False),
                     original_text,
-                    content_hash,
+                    marker,
                     indexed_at,
                 ),
             )
@@ -231,7 +312,61 @@ class SqliteEmbeddingStore(AbstractContextManager["SqliteEmbeddingStore"]):
         except Exception:
             self._raw.rollback()
             raise
-        return len(rows)
+
+    def append_chunk(
+        self,
+        *,
+        source: str,
+        chunk_index: int,
+        text: str,
+        embedding: list[float],
+        model: str,
+        dimensions: int,
+        indexed_at: str,
+        heading_path: str = "",
+    ) -> None:
+        """Persist one embedded chunk and commit immediately."""
+        try:
+            self._raw.execute(
+                "DELETE FROM chunks WHERE source = ? AND chunk_index = ?",
+                (source, chunk_index),
+            )
+            self._raw.execute(
+                "INSERT INTO chunks "
+                "(source, heading_path, chunk_index, text, embedding, "
+                " model, dimensions, content_hash, indexed_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, '', ?)",
+                (
+                    source,
+                    heading_path,
+                    chunk_index,
+                    text,
+                    _pack_embedding(embedding),
+                    model,
+                    dimensions,
+                    indexed_at,
+                ),
+            )
+            self._raw.commit()
+        except Exception:
+            self._raw.rollback()
+            raise
+
+    def finalize_source(self, *, source: str, content_hash: str) -> None:
+        """Mark a source complete so incremental indexing can skip it later."""
+        try:
+            self._raw.execute(
+                "UPDATE chunks SET content_hash = ? WHERE source = ?",
+                (content_hash, source),
+            )
+            self._raw.execute(
+                "UPDATE sources SET content_hash = ? WHERE source = ?",
+                (content_hash, source),
+            )
+            self._raw.commit()
+        except Exception:
+            self._raw.rollback()
+            raise
 
     def delete_sources_not_in(self, sources: set[str]) -> int:
         """Delete chunks (and source records) absent from `sources`; return

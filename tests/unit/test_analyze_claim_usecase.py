@@ -98,9 +98,11 @@ class AnalyzeClaimUseCaseTest(unittest.TestCase):
         investigation = self.service.execute(CHUNK_KAMPALA)
         self.assertEqual(investigation.status.value, "completed")
         self.assertEqual(investigation.claim.text, CHUNK_KAMPALA)
-        self.assertGreaterEqual(investigation.steps_taken, 4)
+        self.assertEqual(investigation.mode.value, "grounded")
+        self.assertGreaterEqual(investigation.steps_taken, 5)
         self.assertIsNotNone(investigation.analysis)
         self.assertIsNotNone(investigation.verdict)
+        self.assertTrue(investigation.evidence)
         self.assertEqual(
             investigation.verdict.citations[0].title, "Kampala Facts"
         )
@@ -109,12 +111,6 @@ class AnalyzeClaimUseCaseTest(unittest.TestCase):
         investigation = self.service.execute("Uganda is landlocked")
         self.assertEqual(investigation.status.value, "completed")
         self.assertIsNotNone(investigation.verdict)
-
-    def test_execute_grounded_legacy_compatibility(self) -> None:
-        investigation = self.service.execute_grounded("Uganda is landlocked", top_k=2)
-        self.assertEqual(investigation.status.value, "completed")
-        self.assertIsNotNone(investigation.grounded_answer)
-        self.assertTrue(investigation.grounded_answer.answer)
 
 
 class EmbeddingCorpusRetrieverTest(unittest.TestCase):

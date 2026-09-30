@@ -23,6 +23,7 @@ from fastapi.responses import RedirectResponse
 from src.adapters.api.router import build_api_router
 from src.config import Settings, load_settings
 from src.container import Container
+from src.domain.models import RetrievalMode
 
 APP_NAME = "TruthLens"
 API_PREFIX = "/api/v1"
@@ -64,6 +65,76 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 app = create_app()
 
 
+def _format_investigation(result) -> str:
+    """Render a human-readable claim investigation report."""
+    lines: list[str] = []
+    rule = "─" * 64
+    lines.append("═" * 64)
+    lines.append("TruthLens claim report")
+    lines.append("═" * 64)
+    lines.append(f"Claim     : {result.claim.text}")
+    lines.append(f"Mode      : {result.mode.value}")
+    lines.append(f"Status    : {result.status.value}")
+    lines.append(f"Steps     : {result.steps_taken}")
+    if result.analysis is not None:
+        lines.append(rule)
+        lines.append("Analysis")
+        lines.append(rule)
+        if result.analysis.claim_summary:
+            lines.append(f"Summary   : {result.analysis.claim_summary}")
+        if result.analysis.entities:
+            lines.append(f"Entities  : {', '.join(result.analysis.entities)}")
+        if result.analysis.propositions:
+            lines.append("Propositions:")
+            for item in result.analysis.propositions:
+                lines.append(f"  • {item}")
+    if result.evidence:
+        lines.append(rule)
+        lines.append("Evidence")
+        lines.append(rule)
+        for index, item in enumerate(result.evidence, start=1):
+            lines.append(f"  [{index}] [{item.source}] {item.title}")
+            if item.url:
+                lines.append(f"      {item.url}")
+            preview = (item.text or "").strip().replace("\n", " ")
+            if len(preview) > 160:
+                preview = preview[:157] + "..."
+            if preview:
+                lines.append(f"      {preview}")
+    if result.verdict is not None:
+        lines.append(rule)
+        lines.append("Verdict")
+        lines.append(rule)
+        lines.append(f"Category  : {result.verdict.category.value.upper()}")
+        if result.verdict.confidence is not None:
+            lines.append(f"Confidence: {result.verdict.confidence:.2f}")
+        if result.verdict.explanation:
+            lines.append("Explanation:")
+            lines.append(f"  {result.verdict.explanation}")
+        if result.verdict.citations:
+            lines.append("Citations:")
+            for index, citation in enumerate(result.verdict.citations, start=1):
+                meta = citation.metadata or {}
+                source_id = meta.get("source_id", "")
+                title = citation.title or meta.get("title", "untitled")
+                org = meta.get("source_org", "")
+                url = citation.url or meta.get("source_url") or ""
+                lines.append(f"  [{index}] {title}")
+                if source_id or org:
+                    lines.append(
+                        f"      id={source_id or '—'}  org={org or '—'}"
+                    )
+                if url:
+                    lines.append(f"      {url}")
+                if citation.provenance:
+                    lines.append(f"      provenance: {citation.provenance}")
+    else:
+        lines.append(rule)
+        lines.append("Verdict   : (none)")
+    lines.append("═" * 64)
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="truthlens", description=APP_NAME)
     parser.add_argument("claim", nargs="?", help="factual claim to verify (CLI mode)")
@@ -71,6 +142,20 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--reload", action="store_true", help="uvicorn auto-reload")
     parser.add_argument("--host", default=None, help="override APP_HOST")
     parser.add_argument("--port", type=int, default=None, help="override APP_PORT")
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="print the raw investigation JSON instead of a formatted report",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=[m.value for m in RetrievalMode],
+        default=RetrievalMode.GROUNDED.value,
+        help=(
+            "evidence workflow: grounded (corpus+web), ungrounded (web only), "
+            "corpus-only (corpus only)"
+        ),
+    )
     args = parser.parse_args(argv)
 
     settings = load_settings()
@@ -94,11 +179,17 @@ def main(argv: list[str] | None = None) -> None:
     container = Container()
     container.settings.override(settings)
     if container.service() is None:
-        print("ERROR: InvestigationService not implemented yet — nothing to run.",
+        print("ERROR: Claim-verification workflow is not available — nothing to run.",
               file=sys.stderr)
         sys.exit(1)
-    result = container.service().execute(args.claim)
-    print(json.dumps(dataclasses.asdict(result), indent=2, default=str))
+    result = container.service().execute(
+        args.claim,
+        mode=RetrievalMode(args.mode),
+    )
+    if args.json:
+        print(json.dumps(dataclasses.asdict(result), indent=2, default=str))
+    else:
+        print(_format_investigation(result))
 
 
 if __name__ == "__main__":  # pragma: no cover
