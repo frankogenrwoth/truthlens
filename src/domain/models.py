@@ -14,6 +14,18 @@ class InvestigationStatus(str, enum.Enum):
     FAILED = "failed"
 
 
+class RetrievalMode(str, enum.Enum):
+    """Where the agent is allowed to retrieve grounding evidence from.
+
+    The mode is the authorization policy for retrieval tools — it does not
+    describe verdict quality. Permissions are derived via `ToolPermissions`.
+    """
+
+    GROUNDED = "grounded"  # corpus + web
+    UNGROUNDED = "ungrounded"  # web only
+    CORPUS_ONLY = "corpus-only"  # corpus only
+
+
 class VerdictCategory(str, enum.Enum):
     """Bounded, evidence-based assessment of a claim."""
 
@@ -41,24 +53,6 @@ class ClaimAnalysis:
 
 
 @dataclass(frozen=True)
-class Evidence:
-    """A retrieved piece of evidence from the controlled corpus."""
-
-    source: str
-    chunk_index: int
-    text: str
-    score: float
-
-
-@dataclass(frozen=True)
-class GroundedAnswer:
-    """An answer generated from retrieved corpus evidence."""
-
-    answer: str
-    evidence: list[Evidence] = field(default_factory=list)
-
-
-@dataclass(frozen=True)
 class Investigation:
     """Aggregate root for a single claim-verification run."""
 
@@ -68,9 +62,10 @@ class Investigation:
     steps_taken: int
     created_at: datetime
     completed_at: datetime | None = None
+    mode: RetrievalMode = RetrievalMode.GROUNDED
     analysis: ClaimAnalysis | None = None
     verdict: Verdict | None = None
-    grounded_answer: GroundedAnswer | None = None
+    evidence: list[EvidenceDocument] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -100,6 +95,7 @@ class IndexJobResult:
     total_chunks: int
 
 
+# this is the contract for the document search tool
 @dataclass(frozen=True)
 class EvidenceDocument:
     """A retrieved document excerpt used to assess a claim."""
@@ -110,6 +106,31 @@ class EvidenceDocument:
     text: str = ""
     score: float = 0.0
     metadata: dict[str, str] = field(default_factory=dict)
+
+
+# contract for the open web search tool
+@dataclass(frozen=True)
+class WebSearchResult:
+    """A returned web search result (typically from Tavily)."""
+
+    title: str
+    url: str
+    content: str = ""
+    score: float = 0.0
+    published_date: str | None = None
+    favicon: str | None = None
+    result_id: str | None = None
+
+
+@dataclass(frozen=True)
+class WebSearchResponse:
+    """Full Tavily-style search payload used by the live web-search node."""
+
+    query: str
+    answer: str | None = None
+    results: list[WebSearchResult] = field(default_factory=list)
+    response_time: float | None = None
+    request_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -135,4 +156,3 @@ class Verdict:
     confidence: float | None = None
     explanation: str = ""
     citations: list[SourceReference] = field(default_factory=list)
-

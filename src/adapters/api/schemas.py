@@ -17,6 +17,13 @@ class CreateInvestigationRequest(BaseModel):
     """Body for POST /investigations — accepts a factual claim."""
 
     claim: str = Field(min_length=1, max_length=5000, description="Factual claim to verify")
+    mode: str = Field(
+        default="grounded",
+        description=(
+            "Evidence workflow: grounded (corpus+web), ungrounded (web only), "
+            "or corpus-only (corpus only)"
+        ),
+    )
 
 
 class SourceRefResponse(BaseModel):
@@ -50,6 +57,17 @@ class ClaimAnalysisResponse(BaseModel):
     propositions: list[str] = Field(default_factory=list)
 
 
+class EvidenceDocumentResponse(BaseModel):
+    """A retrieved evidence excerpt (corpus chunk or open-web hit)."""
+
+    title: str
+    source: str
+    url: str | None = None
+    text: str = ""
+    score: float = 0.0
+    metadata: dict[str, str] = Field(default_factory=dict)
+
+
 class InvestigationResponse(BaseModel):
     """The public representation of an investigation.
 
@@ -60,8 +78,10 @@ class InvestigationResponse(BaseModel):
     id: str
     claim: str
     status: str
+    mode: str = "grounded"
     steps_taken: int = 0
     verdict: VerdictResponse | None = None
     analysis: ClaimAnalysisResponse | None = None
+    evidence: list[EvidenceDocumentResponse] = Field(default_factory=list)
     created_at: datetime
     completed_at: datetime | None = None

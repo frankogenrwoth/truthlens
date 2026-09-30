@@ -10,7 +10,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Protocol, TypeVar, runtime_checkable
 
-from src.domain.models import CorpusDocument, Investigation
+from src.domain.models import (
+    CorpusDocument,
+    Investigation,
+    RetrievalMode,
+    WebSearchResponse,
+)
 
 T = TypeVar("T")
 
@@ -78,6 +83,20 @@ class PromptStore(Protocol):
 
 
 @runtime_checkable
+class SearchPort(Protocol):
+    """Port for open-web search (e.g. Tavily)."""
+
+    def search(
+        self,
+        query: str,
+        *,
+        search_depth: str = "advanced",
+        max_results: int = 5,
+        include_answer: bool | str = "basic",
+    ) -> WebSearchResponse: ...
+
+
+@runtime_checkable
 class ClaimAnalysisWorkflow(Protocol):
     """Port for the claim-verification workflow executed by the agent.
 
@@ -86,7 +105,12 @@ class ClaimAnalysisWorkflow(Protocol):
     application layer depends on this port and never on LangChain/LangGraph.
     """
 
-    def run(self, claim: str) -> Investigation: ...
+    def run(
+        self,
+        claim: str,
+        *,
+        mode: RetrievalMode = RetrievalMode.GROUNDED,
+    ) -> Investigation: ...
 
 
 @runtime_checkable
@@ -164,6 +188,34 @@ class VectorStore(Protocol):
         metadata: dict[str, str],
         original_text: str,
     ) -> int: ...
+
+    def begin_source(
+        self,
+        *,
+        source: str,
+        content_hash: str,
+        indexed_at: str,
+        metadata: dict[str, str],
+        original_text: str,
+        clear: bool = True,
+    ) -> None: ...
+
+    def source_progress(self, source: str) -> dict | None: ...
+
+    def append_chunk(
+        self,
+        *,
+        source: str,
+        chunk_index: int,
+        text: str,
+        embedding: list[float],
+        model: str,
+        dimensions: int,
+        indexed_at: str,
+        heading_path: str = "",
+    ) -> None: ...
+
+    def finalize_source(self, *, source: str, content_hash: str) -> None: ...
 
     def delete_sources_not_in(self, sources: set[str]) -> int: ...
 
