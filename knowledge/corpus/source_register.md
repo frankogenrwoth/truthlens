@@ -4,12 +4,10 @@ This register is the project documentation view of the approved corpus metadata.
 
 ## Corpus status
 
-- 37 approved sources recorded in the CSV register
-- 27 Tier 1 official primary sources
-- 6 Tier 2 fact-check sources
-- 3 Tier 2 reputable secondary sources
-- 1 authoritative legal text
-- Coverage includes education, digital information, public health, national statistics, and scam/fact-check cases
+- 12 approved sources recorded in the CSV register
+- 12 Tier 1 authoritative legal texts (ULII / Laws.Africa)
+- Coverage is Civic & Constitutional: Constitution plus selected Acts of Parliament
+- Local files live under [`legislations/`](legislations/)
 
 ## Data model
 
@@ -30,21 +28,31 @@ The CSV tracks the following fields for each source:
 
 ## Current source inventory overview
 
-| Doc ID | Title                                                                            | Source                           | Area                    | Credibility                       | Role                          |
-| ------ | -------------------------------------------------------------------------------- | -------------------------------- | ----------------------- | --------------------------------- | ----------------------------- |
-| TL-001 | Schools and Institutions Calendar for Academic Year 2026                         | Ministry of Education and Sports | Education               | Tier 1 – Official primary         | Current evidence              |
-| TL-003 | Call for Students’ Loan Applications for Academic Year 2026/27                   | Ministry of Education and Sports | Education               | Tier 1 – Official primary         | Current evidence              |
-| TL-007 | Misinformation – FAQs                                                            | Uganda Communications Commission | Digital Information     | Tier 1 – Official primary         | Reference guidance            |
-| TL-012 | National Population and Housing Census 2024 – Final Report Volume I              | Uganda Bureau of Statistics      | National Statistics     | Tier 1 – Official primary         | Baseline evidence             |
-| TL-021 | Constitution of the Republic of Uganda – Consolidated at 31 Dec 2023             | ULII / Laws.Africa               | Civic & Constitutional  | Tier 1 – Authoritative legal text | Authoritative reference       |
-| TL-022 | No, Uganda has not banned TikTok as claimed in viral videos                      | Africa Check                     | Fact Checks             | Tier 2 – Established fact-check   | Refuting evidence             |
-| TL-027 | Press Statement – Ebola Bundibugyo Virus Disease Outbreak 2026                   | Ministry of Health               | Public Health           | Tier 1 – Official primary         | Initial event evidence        |
-| TL-029 | Uganda Declared Ebola Free – 28 July 2026                                        | Ministry of Health               | Public Health           | Tier 1 – Official primary         | Superseding evidence          |
-| TL-034 | Fake News: Police Had Not Yet Issued Polling-Constable Recruitment Communication | Uganda Police Force              | Scams & Public Services | Tier 1 – Official primary         | Initial / superseded evidence |
-| TL-037 | Arrest over Alleged Fraudulent Labour Recruitment                                | Uganda Police Force              | Scams & Public Services | Tier 1 – Official primary         | Current scam evidence         |
+| Doc ID | Title | Source | Area | Credibility | Role | Local file |
+| ------ | ----- | ------ | ---- | ----------- | ---- | ---------- |
+| TL-021 | Constitution of the Republic of Uganda – Consolidated at 31 Dec 2023 | ULII / Laws.Africa | Civic & Constitutional | Tier 1 – Authoritative legal text | Authoritative reference | `legislations/1995_constitution_of_uganda.md` |
+| TL-038 | National Teachers Act, 2026 (Act 11 of 2026) | ULII / Laws.Africa | Civic & Constitutional | Tier 1 – Authoritative legal text | Authoritative reference | `legislations/National_Teachers_Act_2026.md` |
+| TL-039 | Acts of Parliament Act (Chapter 1) | ULII / Laws.Africa | Civic & Constitutional | Tier 1 – Authoritative legal text | Authoritative reference | `legislations/acts_of_parliament.md` |
+| TL-040 | Advocates Act (Chapter 295) | ULII / Laws.Africa | Civic & Constitutional | Tier 1 – Authoritative legal text | Authoritative reference | `legislations/advocates_act.md` |
+| TL-041 | Bank of Uganda Act (Chapter 54) | ULII / Laws.Africa | Civic & Constitutional | Tier 1 – Authoritative legal text | Authoritative reference | `legislations/bank_of_uganda_act.md` |
+| TL-042 | Civil Procedure Act (Chapter 282) | ULII / Laws.Africa | Civic & Constitutional | Tier 1 – Authoritative legal text | Authoritative reference | `legislations/civil_procedure_act.md` |
+| TL-043 | Companies Act (Chapter 106) | ULII / Laws.Africa | Civic & Constitutional | Tier 1 – Authoritative legal text | Authoritative reference | `legislations/companies_act.md` |
+| TL-044 | Data Protection and Privacy Act (Act 9 of 2019) | ULII / Laws.Africa | Civic & Constitutional | Tier 1 – Authoritative legal text | Authoritative reference | `legislations/data_protection_act.md` |
+| TL-045 | Employment Act (Chapter 226) | ULII / Laws.Africa | Civic & Constitutional | Tier 1 – Authoritative legal text | Authoritative reference | `legislations/employments_act.md` |
+| TL-046 | Income Tax Act (Chapter 338) | ULII / Laws.Africa | Civic & Constitutional | Tier 1 – Authoritative legal text | Authoritative reference | `legislations/income_tax_act.md` |
+| TL-047 | Patents Act (Chapter 216) (repealed) | ULII / Laws.Africa | Civic & Constitutional | Tier 1 – Authoritative legal text | Authoritative reference | `legislations/patents_act.md` |
+| TL-048 | Penal Code Act (Chapter 120) | ULII / Laws.Africa | Civic & Constitutional | Tier 1 – Authoritative legal text | Authoritative reference | `legislations/penal_code_act.md` |
+
+## Summary by corpus area
+
+| Corpus area | Count |
+| ----------- | ----- |
+| Civic & Constitutional | 12 |
+| **Total** | **12** |
 
 ## Notes
 
 - The CSV file is the live metadata register used for corpus management.
-- Local document files should be named consistently with the Doc ID or the title and then mapped back into the CSV.
-- Placeholder corpus documents have been removed so the corpus reflects the actual approved sources and not temporary demo-only summaries.
+- Each legislation file begins with a `[{metadata ...}]` header that mirrors these Doc IDs.
+- Sources support factual citation of statutory and constitutional provisions; they do not provide legal advice.
+- Earlier education / health / scam processed sources were removed when the corpus was switched to legislations.

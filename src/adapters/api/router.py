@@ -14,13 +14,15 @@ from fastapi import APIRouter, HTTPException
 from src.adapters.api.schemas import (
     ClaimAnalysisResponse,
     CreateInvestigationRequest,
+    EvidenceDocumentResponse,
     InvestigationResponse,
 )
 from src.container import Container
+from src.domain.models import RetrievalMode
 
 SERVICE_NOT_READY = HTTPException(
     status_code=501,
-    detail="InvestigationService is not implemented yet — wired to the port only.",
+    detail="Claim-verification workflow is not wired yet.",
 )
 STORE_NOT_READY = HTTPException(
     status_code=501,
@@ -49,7 +51,16 @@ def build_api_router(container: Container) -> APIRouter:
         service = container.service()
         if service is None:
             raise SERVICE_NOT_READY
-        investigation = service.execute(request.claim)
+        try:
+            mode = RetrievalMode(request.mode.strip().lower())
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "mode must be one of: grounded, ungrounded, corpus-only"
+                ),
+            ) from exc
+        investigation = service.execute(request.claim, mode=mode)
         return _to_investigation_response(investigation)
 
     @router.get(
@@ -88,10 +99,16 @@ def _to_investigation_response(investigation: object) -> InvestigationResponse:
     """
     verdict_raw = getattr(investigation, "verdict", None)
     analysis_raw = getattr(investigation, "analysis", None)
+    evidence_raw = getattr(investigation, "evidence", None) or []
     return InvestigationResponse(
         id=getattr(investigation, "id"),
         claim=getattr(investigation, "claim").text,
         status=getattr(investigation, "status").value,
+        mode=getattr(
+            getattr(investigation, "mode", None),
+            "value",
+            getattr(investigation, "mode", "grounded"),
+        ),
         steps_taken=getattr(investigation, "steps_taken", 0),
         analysis=(
             ClaimAnalysisResponse(
@@ -102,6 +119,17 @@ def _to_investigation_response(investigation: object) -> InvestigationResponse:
             if analysis_raw is not None
             else None
         ),
+        evidence=[
+            EvidenceDocumentResponse(
+                title=item.title,
+                source=item.source,
+                url=item.url,
+                text=item.text,
+                score=float(item.score),
+                metadata=getattr(item, "metadata", {}) or {},
+            )
+            for item in evidence_raw
+        ],
         verdict=(
             {
                 "category": verdict_raw.category.value,

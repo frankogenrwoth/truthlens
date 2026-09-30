@@ -14,7 +14,6 @@ from __future__ import annotations
 from dependency_injector import containers, providers
 
 from src.adapters.langchain_text_adapter import LangChainTextAdapter
-from src.application.interactors import InvestigationService
 from src.application.usecases.analyze_claim_usecase import AnalyzeClaimUseCase
 from src.application.usecases.index_corpus_usecase import IndexCorpusUseCase
 from src.config import ROOT_DIR, Settings
@@ -32,6 +31,8 @@ from src.infrastructure.llm_client import (
 from src.infrastructure.persistence import SqliteEmbeddingStore
 from src.infrastructure.prompt_loader import PromptLoader
 from src.infrastructure.prompter import InteractiveMetadataPrompter
+from src.infrastructure.search_client import MockSearchClient, TavilySearchClient
+from src.infrastructure.tool_gateway import ToolGateway
 from src.infrastructure.vector_corpus import EmbeddingCorpusRetriever
 
 
@@ -57,8 +58,15 @@ class Container(containers.DeclarativeContainer):
         ),
     )
 
-    # TODO(week 3): external web search tool
-    search = providers.Object(None)
+    # --- External web search (Tavily) ---
+    search_client = providers.Selector(
+        settings.provided.search_provider,
+        tavily=providers.Singleton(
+            TavilySearchClient,
+            api_key=settings.provided.tavily_api_key,
+        ),
+        mock=providers.Singleton(MockSearchClient),
+    )
 
     # --- Embeddings ---
     embeddings = providers.Selector(
@@ -102,11 +110,10 @@ class Container(containers.DeclarativeContainer):
         embedder=embeddings,
     )
 
-    # --- Grounded answer service for the direct app workflow ---
-    investigation_service = providers.Singleton(
-        InvestigationService,
-        llm=llm,
-        prompts=prompt_loader,
+    # --- Authorized tool access (mode permissions enforced at call time) ---
+    tool_gateway = providers.Singleton(
+        ToolGateway,
+        search=search_client,
         corpus=corpus,
     )
 
@@ -115,16 +122,13 @@ class Container(containers.DeclarativeContainer):
         LangChainTextAdapter,
         llm=llm,
         prompts=prompt_loader,
-        retriever=corpus,
+        tools=tool_gateway,
     )
 
     # --- Use cases ---
     service = providers.Singleton(
         AnalyzeClaimUseCase,
         workflow=langchain_text_adapter,
-        llm=llm,
-        prompts=prompt_loader,
-        corpus=corpus,
     )
     indexer = providers.Singleton(
         IndexCorpusUseCase,
