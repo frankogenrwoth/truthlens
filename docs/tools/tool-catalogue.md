@@ -242,7 +242,7 @@ than duplicating, so an updated run replaces its earlier snapshot.
 |---|---|---|
 | CLI run, `TOOL_APPROVAL_REQUIRED=true`, operator answers yes | Yes | Row written; `store_status="stored"` |
 | CLI run, operator answers no | Yes | No write; `store_status="declined"`; the verdict is still returned |
-| CLI run, answer cannot be parsed | Yes | Re-asked with the parse error, up to `max_attempts` (default 3), then falls back to the question's default |
+| CLI run, answer cannot be parsed | Yes | Re-asked with the parse error, up to `max_attempts` (default 3), then **declined** |
 | Any non-interactive run (HTTP API, piped stdin, CI) | No | Assumed approved; `store_status="stored"`, `store_auto_approved=true` |
 | `TOOL_APPROVAL_REQUIRED=false` | No | Gate bypassed entirely |
 | No `InvestigationStore` wired | No | Node is not registered in the graph at all |
@@ -252,12 +252,19 @@ resumes from a checkpoint once an answer arrives. A refusal is not an error: `st
 records the outcome in state and the run continues, so declining a save never discards a
 completed analysis.
 
+The question's `default` is `true` so that unattended runs are never blocked by a permission
+gate. That default is applied **only** when nobody was available to ask. A prompt an operator
+never actually answered — retries exhausted, or stdin at EOF — resolves to a refusal, so a typo
+or a dead terminal cannot approve a write. A bare Enter is a deliberate answer and does take
+the default.
+
 #### Failure behaviour
 
 | Condition | Behaviour |
 |---|---|
 | Operator refuses | `store_status="declined"`; nothing written |
-| Answer unparseable `max_attempts` times | Falls back to the question's default (`approved`) |
+| Answer unparseable `max_attempts` times | `store_status="declined"`; never resolved from the default |
+| Operator disappears mid-prompt (stdin EOF) | `store_status="declined"`; never resolved from the default |
 | Database unreachable or write fails | `store_status="failed"`; the exception is not propagated, so the verdict survives |
 | No investigation in state (should not happen) | `store_status="skipped"` |
 
@@ -362,13 +369,25 @@ tests.unit.test_web_search_node`).
 **Question framework (`tests/unit/test_user_interaction.py`, 29 tests):**
 - Parser tables for all three kinds — accepted spellings, index/value matching for `CHOICE`, out-of-range and unknown-word rejection, `required` text handling, and blank-falling-back-to-default.
 - `test_first_invoke_suspends_with_the_question` / `test_invalid_answer_reprompts_with_the_error` / `test_valid_answer_resumes_and_completes` — the suspend → reject → re-suspend → accept cycle over a real compiled graph.
-- `test_exhausted_retries_fall_back_to_the_default` — after `max_attempts` the gate resolves to the question's default rather than stranding the run.
+- `test_exhausted_retries_refuse_rather_than_take_the_default` — after `max_attempts` the gate declines; a retry loop must never fall through to a fail-open default.
+- `test_operator_who_never_answers_cannot_get_a_write_through` — end to end: a console session with no operator still asks, and writes nothing.
 
-**Persistence (`tests/unit/test_investigation_store.py`, 10 tests):**
+**Persistence (`tests/unit/test_investigation_store.py`, 11 tests):**
 - `test_round_trips_the_full_investigation` — claim, mode, analysis, verdict, citations and evidence all survive a write/read cycle.
 - `test_resaving_the_same_id_upserts_instead_of_duplicating` — re-saving updates rather than appends.
-- `test_data_survives_reopening_the_database`, `test_partial_investigation_round_trips`, `test_writes_before_open_fail_loudly`.
+- `test_data_survives_reopening_the_database`, `test_partial_investigation_round_trips`.
+- `test_open_is_optional_the_store_opens_itself_on_first_use` — a DI singleton must work without an explicit `open()` by the caller.
+- `test_reopening_after_close_works`, `test_close_is_idempotent`.
 
 The two denial tests assert on the *provider call count* as well as the raised exception. This
 matters: it proves the call was blocked *before* reaching the external service, not merely caught
 afterwards.
+
+## Failure-mode testing
+
+The failure cases above are exercised systematically in
+[`docs/testing/tool-test-plan.md`](../testing/tool-test-plan.md): normal invocation, missing
+params, unauthorized requests, unavailable services, unexpected provider responses, and the
+human approval flow — with expected outputs per category. It also records three confirmed
+gaps in Tavily response validation (non-numeric `score`, non-dict result entries,
+non-numeric `response_time`) that currently cost a run its web evidence silently.
