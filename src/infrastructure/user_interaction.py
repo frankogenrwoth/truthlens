@@ -18,6 +18,14 @@ The re-prompt policy is here rather than at each call site: an answer that
 does not parse against the question's kind is never surfaced to the
 workflow. It is fed back to the user with the parser's own error message
 until `Question.max_attempts` is exhausted.
+
+Asking the console is not the same as consenting. Question defaults are
+fail-*open* so unattended runs are not blocked by a permission gate, which
+means applying one after a failed answer would let a typo approve a write.
+So a prompt the operator never actually answered — retries exhausted, or
+stdin at EOF — resolves to a refusal, never to the default. Only
+`NonInteractiveUserInteraction`, which cannot prompt at all, applies a
+default (with `auto=True`, recording that nobody was asked).
 """
 
 from __future__ import annotations
@@ -28,11 +36,19 @@ from langgraph.types import interrupt
 
 from src.domain.interaction import (
     Answer,
-    ParseResult,
     Question,
     QuestionKind,
     parse_answer,
 )
+
+#: Resume value meaning "the operator never answered".
+#:
+#: `interrupt()` cannot be resumed with `None`: LangGraph's resume plumbing
+#: requires a real value and raises `UnboundLocalError` on `None`. This
+#: sentinel rides through the checkpoint instead, and keeps "no answer"
+#: distinguishable from `""` — a deliberate Enter, which still resolves the
+#: question's default. NUL bytes cannot be typed at a terminal prompt.
+NO_ANSWER = "\x00no-answer\x00"
 
 
 class NonInteractiveUserInteraction:
@@ -61,7 +77,7 @@ class NonInteractiveUserInteraction:
 
     def collect(self) -> str:
         """No operator to collect from."""
-        return ""
+        return NO_ANSWER
 
 
 class ConsoleUserInteraction:
@@ -102,24 +118,20 @@ class ConsoleUserInteraction:
                     ],
                 }
             )
-            parsed = parse_answer(current, str(raw))
+            # `NO_ANSWER` means nobody answered (EOF). A blank string is a
+            # deliberate Enter and still resolves the question's default.
+            if raw == NO_ANSWER:
+                return _unanswered(current)
+            parsed = parse_answer(current, raw)
             if parsed.ok:
                 return Answer(
                     question_id=current.id,
-                    raw=str(raw).strip(),
+                    raw=raw.strip(),
                     value=parsed.value,
                     attempts=current.attempt,
                 )
             if current.attempts_left <= 1:
-                # Out of retries: fall back to the question's default rather
-                # than stranding the run on a malformed answer.
-                fallback: ParseResult = parse_answer(current, "")
-                return Answer(
-                    question_id=current.id,
-                    raw=str(raw).strip(),
-                    value=fallback.value if fallback.ok else current.default,
-                    attempts=current.attempt,
-                )
+                return _unanswered(current)
             current = current.retry(parsed.error)
 
     @property
@@ -167,10 +179,30 @@ class ConsoleUserInteraction:
     def collect(self) -> str:
         """Read one raw answer line from the terminal.
 
-        Returns an empty string on EOF or when stdin is not interactive, so
-        the parser can fall back to the question's default.
+        Returns `NO_ANSWER` on EOF (Ctrl-D, a closed or spent piped stdin) so
+        the caller can tell "the operator pressed Enter" apart from "there is
+        no operator left to answer". The distinction is load-bearing for
+        consent: an unanswered prompt must not be resolved from the
+        question's fail-open default just because input ran out.
         """
         try:
             return input("  > ")
         except EOFError:
-            return ""
+            return NO_ANSWER
+
+
+def _unanswered(question: Question) -> Answer:
+    """The answer for a prompt the operator never actually gave.
+
+    `value` stays `None`, which every gate reads as a refusal, and `auto`
+    stays false so it is distinguishable from the non-interactive path that
+    legitimately applies a default. Retrying into a fail-open default would
+    let a typo silently approve a database write.
+    """
+    return Answer(
+        question_id=question.id,
+        raw="",
+        value=None,
+        attempts=question.attempt,
+    )
+
