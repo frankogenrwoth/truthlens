@@ -14,8 +14,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from langgraph.checkpoint.memory import InMemorySaver
-
 from src.adapters.langchain_text_adapter import LangChainTextAdapter
 from src.domain.interaction import Answer, Question
 from src.domain.models import (
@@ -28,12 +26,14 @@ from src.domain.models import (
     WebSearchResponse,
 )
 from src.infrastructure.approval import require_approval
+from src.infrastructure.checkpointer import build_checkpointer
 from src.infrastructure.investigation_store import SqliteInvestigationStore
 from src.infrastructure.llm_client import MockLLMClient
 from src.infrastructure.pipeline.nodes import build_store_document_node
 from src.infrastructure.prompt_loader import PromptLoader
 from src.infrastructure.tool_gateway import ToolGateway
 from src.infrastructure.user_interaction import (
+    NO_ANSWER,
     ConsoleUserInteraction,
     NonInteractiveUserInteraction,
 )
@@ -95,7 +95,9 @@ class _ScriptedOperator(ConsoleUserInteraction):
         self.prompts.append(payload)
 
     def collect(self) -> str:
-        return self._answers.pop(0) if self._answers else ""
+        # Running out of script stands in for losing the operator
+        # (EOF), not for pressing Enter — so it must not resolve a default.
+        return self._answers.pop(0) if self._answers else NO_ANSWER
 
 
 class _SilentOperator(NonInteractiveUserInteraction):
@@ -175,7 +177,7 @@ def _adapter(interaction: Any, store: SqliteInvestigationStore) -> LangChainText
         interaction=interaction,
         store=store,
         approval_enabled=True,
-        checkpointer=InMemorySaver(),
+        checkpointer=build_checkpointer(),
     )
 
 
@@ -369,6 +371,34 @@ class PipelineApprovalGateTest(unittest.TestCase):
             self.assertEqual(operator.prompts, [])  # never suspended
             self.assertEqual(store.count(), 1)  # assumed approved
             self.assertIsNotNone(store.get(investigation.id))
+            store.close()
+
+    def test_operator_who_never_answers_cannot_get_a_write_through(self) -> None:
+        """The gate is fail-open for unattended runs, not for absent answers.
+
+        With no operator ever typing, an interactive session must decline:
+        resolving the fail-open default here would let a dead terminal
+        approve a database write.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            store = SqliteInvestigationStore(Path(tmp) / "tl.db")
+            operator = _ScriptedOperator([])  # nobody home from the start
+            adapter = LangChainTextAdapter(
+                llm=MockLLMClient(model="mock"),
+                prompts=PromptLoader(),
+                tools=ToolGateway(
+                    search=_EmptySearch(), corpus=_EmptyRetriever()
+                ),
+                interaction=operator,
+                store=store,
+                approval_enabled=True,
+            )
+
+            investigation = adapter.run("Kampala is the capital")
+
+            self.assertEqual(investigation.status, InvestigationStatus.COMPLETED)
+            self.assertEqual(len(operator.prompts), 1)  # it did ask
+            self.assertEqual(store.count(), 0)  # ...and was not granted
             store.close()
 
     def test_no_store_configured_skips_the_node_entirely(self) -> None:

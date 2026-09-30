@@ -76,9 +76,14 @@ def require_approval(
 
     `prompt` states the consequence in the user's terms; `detail` names the
     concrete target (which record, which path) so consent is informed.
-    Never raises — a failed or exhausted prompt resolves to the question's
-    default, so a side effect is skipped rather than crashing the run when
-    consent cannot be established.
+
+    Never raises. Consent that cannot be established is refused rather than
+    assumed: a prompt whose retries run out, one the operator abandons
+    (stdin EOF), and one that fails outright all resolve to "not approved",
+    so a crash or a typo cannot approve a write. `default_approved` applies
+    only to the non-interactive path, where nobody was there to ask — that
+    path is reported with `auto=True` so an assumed write stays visible in
+    the trace.
     """
     question = approval_question(
         f"approve_{tool}",

@@ -11,7 +11,6 @@ from __future__ import annotations
 import unittest
 from typing import Any, TypedDict
 
-from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
@@ -23,7 +22,9 @@ from src.domain.interaction import (
     approval_question,
     parse_answer,
 )
+from src.infrastructure.checkpointer import build_checkpointer
 from src.infrastructure.user_interaction import (
+    NO_ANSWER,
     ConsoleUserInteraction,
     NonInteractiveUserInteraction,
 )
@@ -175,7 +176,8 @@ class NonInteractiveTest(unittest.TestCase):
 
     def test_present_and_collect_are_inert(self) -> None:
         self.assertIsNone(self.interaction.present({"prompt": "Save?"}))
-        self.assertEqual(self.interaction.collect(), "")
+        # Never pretends the operator typed something.
+        self.assertEqual(self.interaction.collect(), NO_ANSWER)
 
 
 class ConsoleRenderTest(unittest.TestCase):
@@ -237,7 +239,7 @@ def _build_ask_graph(interaction: ConsoleUserInteraction) -> Any:
     builder.add_node("ask", ask)
     builder.add_edge(START, "ask")
     builder.add_edge("ask", END)
-    return builder.compile(checkpointer=InMemorySaver())
+    return builder.compile(checkpointer=build_checkpointer())
 
 
 class ConsoleSuspendResumeTest(unittest.TestCase):
@@ -277,7 +279,7 @@ class ConsoleSuspendResumeTest(unittest.TestCase):
         self.assertEqual(result["answer"].attempts, 2)
         self.assertFalse(result["answer"].auto)
 
-    def test_exhausted_retries_fall_back_to_the_default(self) -> None:
+    def test_exhausted_retries_refuse_rather_than_take_the_default(self) -> None:
         # attempt 1, then two rejected answers pushing it to the max.
         pending = self._pending(self.graph.invoke({"answer": None}, self.config))
         self.assertEqual(pending["attempt"], 1)
@@ -289,8 +291,29 @@ class ConsoleSuspendResumeTest(unittest.TestCase):
 
         result = self.graph.invoke(Command(resume="maybe"), self.config)
         self.assertNotIn("__interrupt__", result)
-        self.assertIs(result["answer"].value, True)  # default approved
+        # Defaults are fail-open for unattended runs; a human who never gave
+        # a valid answer must not have one applied on their behalf.
+        self.assertIsNone(result["answer"].value)
         self.assertEqual(result["answer"].attempts, 3)
+        self.assertFalse(result["answer"].auto)
+
+    def test_lost_operator_refuses_instead_of_taking_the_default(self) -> None:
+        # stdin hits EOF (Ctrl-D) before the operator answers anything.
+        pending = self._pending(self.graph.invoke({"answer": None}, self.config))
+        self.assertEqual(pending["attempt"], 1)
+
+        result = self.graph.invoke(Command(resume=NO_ANSWER), self.config)
+        self.assertNotIn("__interrupt__", result)
+        self.assertIsNone(result["answer"].value)
+        self.assertFalse(result["answer"].auto)
+
+    def test_blank_line_is_a_deliberate_answer_and_takes_the_default(self) -> None:
+        # "" is Enter pressed on purpose, which is not the same as EOF.
+        self.graph.invoke({"answer": None}, self.config)
+        result = self.graph.invoke(Command(resume=""), self.config)
+        self.assertNotIn("__interrupt__", result)
+        self.assertIs(result["answer"].value, True)
+        self.assertFalse(result["answer"].auto)
 
 
 if __name__ == "__main__":  # pragma: no cover

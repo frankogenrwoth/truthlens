@@ -167,7 +167,13 @@ class UserInteractionPort(Protocol):
         ...
 
     def collect(self) -> str:
-        """Read one raw answer for the question last passed to `present`."""
+        """Read one raw answer for the question last passed to `present`.
+
+        Returns the operator's line. `""` means they pressed Enter (which
+        resolves the question's default); implementations that lose the
+        operator mid-prompt (EOF, dead terminal) return the `NO_ANSWER`
+        sentinel instead, so "no answer" is never mistaken for "yes".
+        """
         ...
 
 
