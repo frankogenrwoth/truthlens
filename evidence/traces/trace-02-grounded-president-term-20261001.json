@@ -1,0 +1,58 @@
+{
+  "trace_id": "trace-02",
+  "label": "Second successful workflow — grounded mode (corpus + web)",
+  "claim": "The President of Uganda is elected for a five-year term.",
+  "mode": "grounded",
+  "timestamp_utc": "2026-10-01T00:20:08.129995+00:00",
+  "pipeline_nodes_executed": [
+    "analyze_claim",
+    "retrieve_evidence",
+    "web_search",
+    "draft_verdict",
+    "finalize"
+  ],
+  "steps_taken": 5,
+  "investigation": {
+    "id": "f308d0a0850b4e0da96f42f47e3a2850",
+    "claim": { "text": "The President of Uganda is elected for a five-year term." },
+    "status": "completed",
+    "steps_taken": 5,
+    "created_at": "2026-10-01 00:20:08.129995+00:00",
+    "completed_at": "2026-10-01 00:20:08.129995+00:00",
+    "mode": "grounded",
+    "analysis": {
+      "claim_summary": "The President of Uganda is elected for a five-year term.",
+      "entities": ["Uganda"],
+      "propositions": [
+        "The President of Uganda serves a five-year term.",
+        "The President of Uganda is chosen by election."
+      ]
+    },
+    "verdict": {
+      "category": "supported",
+      "confidence": 1.0,
+      "explanation": "The Constitution of the Republic of Uganda states under Article 105(1) that a person elected President shall hold office for a term of five years. Additionally, Article 103(1) establishes that the President is chosen through an election by universal adult suffrage."
+    },
+    "top_evidence": [
+      {
+        "source_id": "TL-021",
+        "title": "Constitution of the Republic of Uganda – Consolidated at 31 Dec 2023",
+        "source": "corpus",
+        "score": 0.87983928354921,
+        "text": "### 105. Tenure of office of the President\n**(1)** A person elected President under this Constitution shall, subject to clause (3) of this Article, hold office for a term of five years."
+      },
+      {
+        "title": "Elections in Uganda – Wikipedia",
+        "source": "web_search",
+        "url": "https://en.wikipedia.org/wiki/Elections_in_Uganda",
+        "text": "The president is elected for a five-year term."
+      },
+      {
+        "title": "Museveni sworn in for new 5-year term as Uganda's president – Xinhua",
+        "source": "web_search",
+        "url": "https://english.news.cn/20260513/ea1316a33f33498cab1a94bcc7833e29/c.html",
+        "text": "President Yoweri Museveni delivers an inaugural address at the presidential swearing-in ceremony in Kampala, Uganda, on May 12, 2026."
+      }
+    ]
+  }
+}
