@@ -1,0 +1,49 @@
+{
+  "trace_id": "trace-03",
+  "label": "Failure / recovery case — grounded mode, out-of-corpus false claim",
+  "claim": "Uganda won the 2026 FIFA World Cup.",
+  "mode": "grounded",
+  "timestamp_utc": "2026-10-01T00:20:34.047779+00:00",
+  "pipeline_nodes_executed": [
+    "analyze_claim",
+    "retrieve_evidence",
+    "web_search",
+    "draft_verdict",
+    "finalize"
+  ],
+  "steps_taken": 5,
+  "failure_description": "Corpus retrieval returned only Constitution chunks (irrelevant to FIFA, score ~0.67). Web search node also failed silently due to Windows SSL cert issue on dev machine — no web evidence reached the verdict node. Pipeline recovered by falling back to UNVERIFIED rather than fabricating a verdict.",
+  "recovery_description": "draft_verdict node detected empty/irrelevant evidence and returned UNVERIFIED with confidence 0.0. Pipeline completed normally (status=completed) — no crash, no hallucination.",
+  "investigation": {
+    "id": "ee0f0c39d98140eb9948c5577ca4b285",
+    "claim": { "text": "Uganda won the 2026 FIFA World Cup." },
+    "status": "completed",
+    "steps_taken": 5,
+    "created_at": "2026-10-01 00:20:34.047779+00:00",
+    "completed_at": "2026-10-01 00:20:34.047779+00:00",
+    "mode": "grounded",
+    "analysis": {
+      "claim_summary": "Uganda won the 2026 FIFA World Cup.",
+      "entities": ["Uganda", "FIFA World Cup"],
+      "propositions": [
+        "Uganda participated in the 2026 FIFA World Cup",
+        "Uganda won the 2026 FIFA World Cup"
+      ]
+    },
+    "verdict": {
+      "category": "unverified",
+      "confidence": 0.0,
+      "explanation": "No relevant evidence concerning the 2026 FIFA World Cup or Uganda's participation and victory in it was found in the provided evidence."
+    },
+    "top_evidence": [
+      {
+        "source_id": "TL-021",
+        "title": "Constitution of the Republic of Uganda – Consolidated at 31 Dec 2023",
+        "source": "corpus",
+        "score": 0.6798240118558496,
+        "text": "### 103. Election of the President\n**(6)** The candidate who obtains the highest number of votes in an election under clause (5) of this Article shall be declared elected President.",
+        "note": "Irrelevant retrieval — corpus has no sports/FIFA content. Low score (0.68) confirms weak semantic match."
+      }
+    ]
+  }
+}
