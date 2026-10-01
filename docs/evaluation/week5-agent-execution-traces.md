@@ -16,9 +16,9 @@ nodes executed, analysis, evidence retrieved, verdict, and confidence score.
 
 | Trace | Mode | Claim | Verdict | Steps | Outcome |
 |---|---|---|---|---|---|
-| Trace 1 | `corpus-only` | President of Uganda five-year term | `supported` (1.0) | 4 | ✅ Successful |
-| Trace 2 | `grounded` | President of Uganda five-year term | `supported` (1.0) | 5 | ✅ Successful |
-| Trace 3 | `grounded` | Uganda won 2026 FIFA World Cup | `unverified` (0.0) | 5 | ⚠️ Failure / recovery |
+| Trace 1 | `corpus-only` | President of Uganda five-year term | `supported` (1.0) | 4 |  Successful |
+| Trace 2 | `grounded` | President of Uganda five-year term | `supported` (1.0) | 5 | Successful |
+| Trace 3 | `grounded` | Uganda won 2026 FIFA World Cup | `unverified` (0.0) | 5 |  Failure / recovery |
 
 ---
 
@@ -204,10 +204,10 @@ construction, not just at call time).
 
 | Step | Trace 1 | Trace 2 | Trace 3 |
 |---|---|---|---|
-| Claim decomposed correctly? | ✅ | ✅ | ✅ |
-| Relevant corpus retrieved? | ✅ High (0.88) | ✅ High (0.88) | ✗ Low (0.68) — no sports content |
-| Web search executed? | N/A (mode denied) | ✅ 5 results | ✗ SSL failure → empty |
+| Claim decomposed correctly? | sucessful | sucessful | sucessful |
+| Relevant corpus retrieved? |  High (0.88) |  High (0.88) | ✗ Low (0.68) — no sports content |
+| Web search executed? | N/A (mode denied) |  5 results | ✗ SSL failure → empty |
 | Evidence used for verdict? | Corpus only | Corpus + web | Irrelevant corpus only |
-| Verdict correct? | ✅ supported | ✅ supported | ✅ unverified (correct safe fallback) |
+| Verdict correct? |  supported |  supported | unverified (correct safe fallback) |
 | Hallucination occurred? | No | No | No |
 | Pipeline crashed? | No | No | No |
