@@ -57,7 +57,6 @@ from src.domain.models import (
     TextEvidence,
     Verdict,
     VerdictCategory,
-    WebSearchResponse,
 )
 from src.domain.permissions import AgentExecutionContext
 from src.domain.verdict_text import (
@@ -82,8 +81,6 @@ from src.infrastructure.pipeline.agent_tools import (
 from src.infrastructure.tool_gateway import ToolGateway
 
 
-PROMPT_CLAIM_ANALYZER = "claim_analyzer"
-PROMPT_VERDICT_GENERATOR = "verdict_generator"
 PROMPT_CLAIM_EXTRACTOR = "claim_extractor"
 PROMPT_CLAIM_AGENT = "claim_agent"
 PROMPT_VERDICT_COMBINER = "verdict_combiner"
@@ -109,7 +106,6 @@ class InvestigationState(TypedDict, total=False):
     mode: RetrievalMode
     analysis: ClaimAnalysis | None
     evidence: EvidenceDocumentList
-    web_answer: str | None
     verdict: Verdict | None
     investigation: Investigation | None
     store_status: str | None
@@ -139,22 +135,6 @@ class InvestigationState(TypedDict, total=False):
 #: keeps the *shared* run-level claim untouched, so every branch reads the
 #: document and only ever writes its own verdict.
 FANOUT_KEYS = (FANOUT_CLAIM_ID, FANOUT_CLAIM_TEXT, FANOUT_CLAIM_SPAN, FANOUT_CLAIM_HINTS)
-
-
-class ClaimAnalysisModel(BaseModel):
-    """Structured schema the model must fill for claim analysis (JSON mode)."""
-
-    claim_summary: str = ""
-    entities: list[str] = Field(default_factory=list)
-    propositions: list[str] = Field(default_factory=list)
-
-
-class VerdictModel(BaseModel):
-    """Structured schema the model must fill for the verdict (JSON mode)."""
-
-    category: str = VerdictCategory.UNVERIFIED.value
-    confidence: float | None = None
-    explanation: str = ""
 
 
 class SubClaimModel(BaseModel):
@@ -646,180 +626,6 @@ def build_store_document_node(
     return store_document
 
 
-# --- the single-claim legacy path ---------------------------------------
-#
-# The original one-claim pipeline, kept intact for the evaluation scripts
-# and the usecase's single-claim callers. It is not wired into the graph.
-
-
-def build_analyze_claim_node_single(llm: LLMPort, prompts: PromptStore) -> NodeCallable:
-    """Break one claim into a structured `ClaimAnalysis` (no tools)."""
-
-    def analyze_claim(state: dict[str, Any]) -> dict[str, Any]:
-        prompt = prompts.get(PROMPT_CLAIM_ANALYZER)
-        messages: list[Message] = [
-            {"role": "system", "content": prompt},
-            {"role": "user", "content": state["claim"]},
-        ]
-        analysis = _try_structured_analysis(llm, messages)
-        return {
-            "analysis": analysis,
-            "steps": 1,
-            "trace": [{"node": "analyze_claim"}],
-        }
-
-    return analyze_claim
-
-
-def build_retrieve_evidence_node(tools: ToolGateway) -> NodeCallable:
-    """Gather evidence documents from the controlled corpus.
-
-    Deterministic retrieval: the claim itself is the query. Retrieval
-    stays free of LLM calls so evidence provenance is always traceable.
-    Unauthorized modes raise `PermissionError` (defense in depth).
-    """
-
-    def retrieve_evidence(state: dict[str, Any]) -> dict[str, Any]:
-        context = _execution_context(state)
-        raw_results = tools.execute_corpus_search(
-            context, state["claim"], top_k=5
-        )
-        evidence = [
-            EvidenceDocument(
-                title=item["title"],
-                source=item["source"],
-                url=item.get("url"),
-                text=item["text"],
-                score=float(item.get("score", 0.0)),
-                metadata=item.get("metadata") or {},
-            )
-            for item in raw_results
-        ]
-        return {
-            "evidence": evidence,
-            "steps": 1,
-            "trace": [{"node": "retrieve_evidence"}],
-        }
-
-    return retrieve_evidence
-
-
-def build_web_search_node(tools: ToolGateway) -> NodeCallable:
-    """Live open-web search via the authorized search port.
-
-    Appends web hits to existing corpus evidence and stores Tavily's
-    ``include_answer`` summary on ``web_answer`` for the verdict step.
-    Transport failures are non-fatal; permission denials are not swallowed.
-    """
-
-    def web_search(state: dict[str, Any]) -> dict[str, Any]:
-        claim = state["claim"]
-        context = _execution_context(state)
-        try:
-            response = tools.execute_web_search(
-                context,
-                claim,
-                search_depth="advanced",
-                include_answer="basic",
-            )
-        except PermissionError:
-            raise
-        except Exception:  # noqa: BLE001 — live search must not abort the pipeline
-            response = WebSearchResponse(query=claim, answer=None, results=[])
-
-        web_docs = [
-            EvidenceDocument(
-                title=item.title,
-                source="web_search",
-                url=item.url,
-                text=item.content,
-                score=float(item.score),
-                metadata={
-                    "source_type": "web_search",
-                    "result_id": item.result_id or "",
-                    "published_date": item.published_date or "",
-                    "favicon": item.favicon or "",
-                },
-            )
-            for item in response.results
-        ]
-        evidence = [*(state.get("evidence") or []), *web_docs]
-        return {
-            "evidence": evidence,
-            "web_answer": response.answer,
-            "steps": 1,
-            "trace": [{"node": "web_search"}],
-        }
-
-    return web_search
-
-
-def build_draft_verdict_node(llm: LLMPort, prompts: PromptStore) -> NodeCallable:
-    """Assess a single claim against corpus + web evidence."""
-
-    def draft_verdict(state: dict[str, Any]) -> dict[str, Any]:
-        evidence: EvidenceDocumentList = state.get("evidence", [])
-        citations = [
-            SourceReference(
-                title=item.title,
-                url=item.url,
-                source_type=item.source,
-                provenance=item.source,
-                metadata=item.metadata,
-            )
-            for item in evidence
-        ]
-        if not evidence:
-            return {
-                "verdict": Verdict(
-                    category=VerdictCategory.UNVERIFIED,
-                    confidence=None,
-                    explanation=(
-                        "No relevant evidence was found in the controlled "
-                        "corpus or live web search."
-                    ),
-                    citations=citations,
-                ),
-                "steps": 1,
-                "trace": [{"node": "draft_verdict"}],
-            }
-
-        prompt = prompts.get(PROMPT_VERDICT_GENERATOR)
-        claim = state["claim"]
-        analysis = state.get("analysis")
-        analysis_blurb = (
-            f"ANALYSIS\n{analysis.claim_summary}\nPropositions: "
-            + "; ".join(analysis.propositions)
-            if analysis is not None
-            else "ANALYSIS\n(not available)"
-        )
-        web_answer = state.get("web_answer")
-        web_blurb = (
-            f"WEB SEARCH SUMMARY\n{web_answer}\n\n"
-            if web_answer
-            else ""
-        )
-        evidence_blurb = _evidence_context(evidence)
-        messages: list[Message] = [
-            {"role": "system", "content": prompt},
-            {
-                "role": "user",
-                "content": (
-                    f"CLAIM\n{claim}\n\n{analysis_blurb}\n\n"
-                    f"{web_blurb}EVIDENCE\n{evidence_blurb}"
-                ),
-            },
-        ]
-        verdict = _try_structured_verdict(llm, messages, citations)
-        return {
-            "verdict": verdict,
-            "steps": 1,
-            "trace": [{"node": "draft_verdict"}],
-        }
-
-    return draft_verdict
-
-
 # --- helpers -------------------------------------------------------------
 
 
@@ -1250,65 +1056,6 @@ def _confidence(value: float | None) -> float | None:
     if value is None:
         return None
     return max(0.0, min(1.0, float(value)))
-
-
-def _try_structured_analysis(llm: LLMPort, messages: list[Message]) -> ClaimAnalysis:
-    try:
-        model = llm.complete_structured(messages, ClaimAnalysisModel)
-        return ClaimAnalysis(**model.model_dump())
-    except Exception:  # noqa: BLE001 — fall back to plain text + permissive parse
-        text = llm.complete_text(messages)
-        return _parse_unstructured(text)
-
-
-def _try_structured_verdict(
-    llm: LLMPort,
-    messages: list[Message],
-    citations: list[SourceReference],
-) -> Verdict:
-    try:
-        model = llm.complete_structured(messages, VerdictModel)
-        return Verdict(
-            category=_category(model.category),
-            confidence=_confidence(model.confidence),
-            explanation=model.explanation.strip() or "Assessment produced by the model.",
-            citations=citations,
-        )
-    except Exception:  # noqa: BLE001 — never fail the workflow over a model hiccup
-        return Verdict(
-            category=VerdictCategory.UNVERIFIED,
-            confidence=None,
-            explanation=(
-                "The model could not produce a structured verdict; "
-                "evidence is listed below for manual inspection."
-            ),
-            citations=citations,
-        )
-
-
-def _evidence_context(evidence: EvidenceDocumentList) -> str:
-    if not evidence:
-        return "No relevant evidence found."
-    parts: list[str] = []
-    for item in evidence:
-        url = f" url={item.url}" if item.url else ""
-        parts.append(
-            f"[{item.source}]{url} ({item.score:.3f} score) {item.text}"
-        )
-    return "\n\n".join(parts)
-
-
-def _parse_unstructured(text: str) -> ClaimAnalysis:
-    stripped = _strip_fence(text)
-    try:
-        data = json.loads(stripped)
-        return ClaimAnalysis(
-            claim_summary=str(data.get("claim_summary") or text.strip()),
-            entities=[str(item) for item in data.get("entities", [])],
-            propositions=[str(item) for item in data.get("propositions", [])],
-        )
-    except (json.JSONDecodeError, TypeError, ValueError, AttributeError):
-        return ClaimAnalysis(claim_summary=text.strip())
 
 
 def _execution_context(state: dict[str, Any]) -> AgentExecutionContext:
