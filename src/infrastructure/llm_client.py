@@ -20,7 +20,7 @@ from src.application.agent import (
     ToolCall,
     ToolSpec,
 )
-from src.application.interfaces import LLMPort, Message
+from src.application.interfaces import LLMPort, Message, PromptStore
 
 T = TypeVar("T")
 
@@ -226,12 +226,16 @@ class MockLLMClient:
         temperature: float = 0.0,
         max_tokens: int = 512,
         script: list[ModelTurn] | None = None,
+        prompts: PromptStore | None = None,
+        structured: dict[str, dict[str, Any]] | None = None,
     ) -> None:
         self.model = model
         self._temperature = temperature
         self._max_tokens = max_tokens
         self.script: list[ModelTurn] = list(script or [])
         self.calls = 0
+        self.structured: dict[str, dict[str, Any]] = dict(structured or {})
+        self._prompt_names = _index_prompt_bodies(prompts, self.structured)
 
     def complete_text(
         self,
@@ -250,12 +254,43 @@ class MockLLMClient:
         *,
         temperature: float | None = None,
     ) -> T:
+        """Answer from the scripted table, else from JSON in the last message.
+
+        The table is keyed by prompt name, resolved by matching the system
+        message against the prompt registry. It exists because a
+        structured reply is normally requested by *sending* the source
+        material as a user message, and the pipeline's newer steps send
+        plain prose instead — so with only the last-message convention
+        they would have no offline answer at all and every run would
+        degrade to "no claims" and "unverified".
+
+        Nothing is registered by default, so a mock built the old way
+        behaves exactly as before.
+        """
+        name = self._prompt_name(messages)
+        if name is not None:
+            try:
+                return response_model.model_validate(self.structured[name])
+            except Exception:  # noqa: BLE001 — a bad script falls through
+                pass
         last_content = messages[-1].get("content", "") if messages else ""
         try:
             payload = json.loads(last_content)
         except json.JSONDecodeError:
             payload = {}
         return response_model.model_validate(payload)
+
+    def _prompt_name(self, messages: list[Message]) -> str | None:
+        """The registered prompt this call is answering, if any."""
+        if not self._prompt_names:
+            return None
+        for message in messages:
+            if message.get("role") != "system":
+                continue
+            name = self._prompt_names.get(_prompt_key(str(message.get("content", ""))))
+            if name is not None:
+                return name
+        return None
 
     def complete_with_tools(
         self,
@@ -282,6 +317,31 @@ class MockLLMClient:
 
 
 # --- tool-calling translation helpers ------------------------------------
+
+
+def _prompt_key(text: str) -> str:
+    """A stable identity for a prompt body.
+
+    Leading whitespace differs between a YAML block scalar and the string
+    a node puts on the wire, so both sides are normalised to the first
+    non-blank characters before comparison.
+    """
+    return "\n".join(line.rstrip() for line in text.strip().splitlines())
+
+
+def _index_prompt_bodies(
+    prompts: PromptStore | None, structured: dict[str, dict[str, Any]]
+) -> dict[str, str]:
+    """Map normalised prompt body -> prompt name, for the scripted table."""
+    if prompts is None or not structured:
+        return {}
+    index: dict[str, str] = {}
+    for name in structured:
+        try:
+            index[_prompt_key(prompts.get(name))] = name
+        except Exception:  # noqa: BLE001 — an unregistered name is a no-op
+            continue
+    return index
 
 
 def _to_openai_messages(messages: list[AgentMessage]) -> list[dict[str, object]]:

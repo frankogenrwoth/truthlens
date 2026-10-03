@@ -238,7 +238,10 @@ class NormalInvocationTest(unittest.TestCase):
             "steps": 1,
             "trace": [],
         })
-        self.assertEqual(out["steps"], 2)
+        # Nodes return a delta, not a running total. The state reducer adds
+        # it, which is what lets the per-claim fan-out accumulate rather
+        # than have each concurrent branch overwrite the last.
+        self.assertEqual(out["steps"], 1)
         self.assertEqual(out["trace"][-1]["node"], "web_search")
 
 
@@ -391,7 +394,7 @@ class UnavailableServiceTest(unittest.TestCase):
         })
         self.assertEqual(out["evidence"], [])
         self.assertIsNone(out["web_answer"])
-        self.assertEqual(out["steps"], 2)  # still advanced
+        self.assertEqual(out["steps"], 1)  # still advanced
 
     def test_generic_search_error_is_also_swallowed(self) -> None:
         out = build_web_search_node(
@@ -505,7 +508,7 @@ class UnavailableServiceTest(unittest.TestCase):
             })
         self.assertEqual(out["store_status"], "failed")
         self.assertIsNone(out["store_record_id"])
-        self.assertEqual(out["steps"], 6)  # the run itself continues
+        self.assertEqual(out["steps"], 1)  # the run itself continues
 
 
 # --- category 5: unexpected tool response ---------------------------------

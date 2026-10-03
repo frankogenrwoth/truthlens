@@ -236,8 +236,9 @@ class StoreDocumentNodeTest(unittest.TestCase):
         self.assertEqual(out["store_status"], "stored")
         self.assertEqual(out["store_record_id"], "inv-1")
         self.assertEqual(len(store.saved), 1)
-        self.assertEqual(out["steps"], 6)
-        self.assertEqual(out["trace"][-1]["node"], "store_document")
+        # A delta, not a running total — see the reducers note in nodes.py.
+        self.assertEqual(out["steps"], 1)
+        self.assertEqual(out["trace"][-1]["node"], "save_verdict")
 
     def test_declined_write_skips_the_store_without_failing(self) -> None:
         store = _RecordingStore()
