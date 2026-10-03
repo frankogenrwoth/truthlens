@@ -57,6 +57,16 @@ class ClaimAnalysisResponse(BaseModel):
     propositions: list[str] = Field(default_factory=list)
 
 
+class SubClaimResponse(BaseModel):
+    """One atomic assertion extracted from the submitted text."""
+
+    claim_id: str
+    text: str
+    source_span: str | None = None
+    entities: list[str] = Field(default_factory=list)
+    search_hints: list[str] = Field(default_factory=list)
+
+
 class EvidenceDocumentResponse(BaseModel):
     """A retrieved evidence excerpt (corpus chunk or open-web hit)."""
 
@@ -66,6 +76,26 @@ class EvidenceDocumentResponse(BaseModel):
     text: str = ""
     score: float = 0.0
     metadata: dict[str, str] = Field(default_factory=dict)
+
+
+class ClaimVerdictResponse(BaseModel):
+    """One sub-claim's verdict, with the evidence that produced it.
+
+    `stop_reason` is exposed because a verdict reached on `iteration_budget`
+    or `model_error` is weaker than one the model closed itself, and a client
+    has no other way to tell them apart from the category alone.
+    """
+
+    claim_id: str
+    claim: str
+    category: str | None = None
+    confidence: float | None = None
+    explanation: str | None = None
+    assessment: str = ""
+    stop_reason: str = ""
+    iterations: int = 0
+    citations: list[SourceRefResponse] = Field(default_factory=list)
+    evidence: list[EvidenceDocumentResponse] = Field(default_factory=list)
 
 
 class InvestigationResponse(BaseModel):
@@ -82,6 +112,8 @@ class InvestigationResponse(BaseModel):
     steps_taken: int = 0
     verdict: VerdictResponse | None = None
     analysis: ClaimAnalysisResponse | None = None
+    sub_claims: list[SubClaimResponse] = Field(default_factory=list)
+    claim_verdicts: list[ClaimVerdictResponse] = Field(default_factory=list)
     evidence: list[EvidenceDocumentResponse] = Field(default_factory=list)
     created_at: datetime
     completed_at: datetime | None = None
