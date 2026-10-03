@@ -348,6 +348,22 @@ def build_analyze_claim_node(
                 stop_reason = "final_answer"
                 break
 
+            # The assistant turn carrying `tool_calls` must be appended
+            # *before* the tool results that answer it. Every provider
+            # implements the protocol as: assistant(tool_calls) followed by
+            # one `tool` message per call. Appending it afterwards orphans
+            # each result — Gemini's OpenAI-compatible endpoint drops them
+            # and rejects the request with "Requests ending with a model turn
+            # are not supported", so a live run died on `model_error` at the
+            # first tool call.
+            messages.append(
+                AgentMessage(
+                    role="assistant",
+                    content=turn.content,
+                    tool_calls=turn.tool_calls,
+                )
+            )
+
             new_evidence = 0
             searched = 0
             for call in turn.tool_calls:
@@ -377,8 +393,15 @@ def build_analyze_claim_node(
                     continue
 
                 if total_calls >= budget.max_tool_calls:
-                    call_log.append(
-                        _call_entry(call, ok=False, error="tool call budget exhausted")
+                    reason = "tool call budget exhausted"
+                    call_log.append(_call_entry(call, ok=False, error=reason))
+                    messages.append(
+                        AgentMessage(
+                            role="tool",
+                            content=tool_error(reason),
+                            tool_call_id=call.id,
+                            name=call.name,
+                        )
                     )
                     stop_reason = "tool_call_budget"
                     break
@@ -388,9 +411,17 @@ def build_analyze_claim_node(
                 )
                 if spent is not None:
                     kind, used = spent
-                    call_log.append(
-                        _call_entry(
-                            call, ok=False, error=f"{kind} budget exhausted ({used})"
+                    reason = f"{kind} budget exhausted ({used})"
+                    call_log.append(_call_entry(call, ok=False, error=reason))
+                    # Answered like any other call. A `tool_calls` entry left
+                    # unanswered is a malformed conversation, so skipping this
+                    # would trade a readable refusal for a provider 400.
+                    messages.append(
+                        AgentMessage(
+                            role="tool",
+                            content=tool_error(reason),
+                            tool_call_id=call.id,
+                            name=call.name,
                         )
                     )
                     stop_reason = "tool_budget_exhausted"
@@ -436,10 +467,6 @@ def build_analyze_claim_node(
                         name=call.name,
                     )
                 )
-            messages.append(
-                AgentMessage(role="assistant", content=turn.content, tool_calls=turn.tool_calls)
-            )
-
             if stop_reason in {"tool_call_budget", "tool_budget_exhausted"}:
                 break
 
