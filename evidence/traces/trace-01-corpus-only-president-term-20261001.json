@@ -1,0 +1,55 @@
+{
+  "trace_id": "trace-01",
+  "label": "Successful workflow — corpus-only mode",
+  "claim": "The President of Uganda is elected for a five-year term.",
+  "mode": "corpus-only",
+  "timestamp_utc": "2026-10-01T00:18:37.079865+00:00",
+  "pipeline_nodes_executed": [
+    "analyze_claim",
+    "retrieve_evidence",
+    "draft_verdict",
+    "finalize"
+  ],
+  "steps_taken": 4,
+  "investigation": {
+    "id": "46b09b9c63464077b9baa0c506a78fba",
+    "claim": { "text": "The President of Uganda is elected for a five-year term." },
+    "status": "completed",
+    "steps_taken": 4,
+    "created_at": "2026-10-01 00:18:37.079865+00:00",
+    "completed_at": "2026-10-01 00:18:37.079865+00:00",
+    "mode": "corpus-only",
+    "analysis": {
+      "claim_summary": "The President of Uganda is elected for a five-year term.",
+      "entities": ["Uganda"],
+      "propositions": [
+        "The President of Uganda is elected.",
+        "The term length for the President of Uganda is five years."
+      ]
+    },
+    "verdict": {
+      "category": "supported",
+      "confidence": 1.0,
+      "explanation": "The Constitution of the Republic of Uganda explicitly states under Article 105(1) that a person elected President shall hold office for a term of five years. This directly supports the claim."
+    },
+    "top_evidence": [
+      {
+        "source_id": "TL-021",
+        "title": "Constitution of the Republic of Uganda – Consolidated at 31 Dec 2023",
+        "source_org": "ULII / Laws.Africa",
+        "score": 0.87983928354921,
+        "text": "### 105. Tenure of office of the President\n**(1)** A person elected President under this Constitution shall, subject to clause (3) of this Article, hold office for a term of five years."
+      },
+      {
+        "source_id": "TL-021",
+        "score": 0.8297290882154185,
+        "text": "### 105. Tenure of office of the President\n**(2)** A person may be elected under this Constitution to hold office as President for one or more terms as prescribed by this Article."
+      },
+      {
+        "source_id": "TL-021",
+        "score": 0.8110797083300797,
+        "text": "### 77. Parliament of Uganda\n**(3)** Subject to this Constitution, the term of Parliament shall be five years from the date of its first sitting after a general election."
+      }
+    ]
+  }
+}
