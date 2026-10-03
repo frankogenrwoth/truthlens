@@ -12,12 +12,19 @@ live Tavily key, no real corpus).
 
 | Metric | Value |
 |---|---|
-| Tool-invocation cases executed (categories 1–5) | 42 |
+| Tool-invocation cases executed (categories 1–5) | 39 |
+| Worked-claim cross-checks | 3 |
 | Human-approval cases executed (category 6) | 17 |
 | **Total tool-related cases** | **59** |
 | Outcome | **59 passed, 0 failed** |
 | Confirmed defects found and pinned by tests | **3** (category 5) |
 | Full project unit suite | **120 passed, 0 failed** |
+
+All 59 come from two files: `test_tool_invocation.py` (42) and `test_store_document_approval.py`
+(17). Categories 1–5 alone are 39; the remaining 3 are the worked-claim cross-checks, which sit
+in category 3 because they exercise the permission matrix against a claim that turns out to be
+unanswerable within it. The per-file and per-category tables below are the authoritative
+breakdown and they reconcile.
 
 Three cases are *passing because they pin a defect*: `test_GAP_*` assert that the
 current mapper raises. They are green today and should turn red once the mapper is
@@ -182,7 +189,20 @@ Detail is in `test_store_document_approval.py`; behaviour summary:
 | 6.9 | `TOOL_APPROVAL_REQUIRED=false` | Gate bypassed, no prompt | Pass |
 | 6.10 | No store wired | `store_status="skipped"`, node unregistered | Pass |
 | 6.11 | Prompt names the target | Prompt carries claim text, mode, verdict category | Pass |
-| 6.12–6.17 | Unit-level gate cases | See `test_store_document_approval.py` | Pass |
+| 6.12 | `test_asks_a_yes_no_permission_question_naming_the_tool` | Question is a yes/no naming the tool it gates | Pass |
+| 6.13 | `test_refusal_is_reported_as_not_approved` | `auto_approved=False` on refusal | Pass |
+| 6.14 | `test_failure_to_ask_refuses_rather_than_writing` | Questioner raising → refuse, no write | Pass |
+| 6.15 | `test_a_default_of_false_makes_non_answers_refuse` | Inverting the default flips retry-exhaustion to refusal | Pass |
+| 6.16 | `test_writes_through_to_a_real_sqlite_store` | Approved write lands in a real SQLite file, row readable back | Pass |
+| 6.17 | `test_storage_failure_is_recorded_not_raised` | Store raises → `store_status="failed"`, verdict survives | Pass |
+
+The class split is `PipelineApprovalGateTest` (6, whole-graph), `RequireApprovalTest` (4, the gate
+contract), `StoreDocumentNodeTest` (7, the node itself). Bare Enter (6.7) is not a separate
+fixture — the scripted questioner returns `Answer(id, "", default, auto=True)` whenever the next
+scripted answer is empty, so the default path is exercised by every case that does not script an
+explicit answer. `test_a_default_of_false_makes_non_answers_refuse` (6.15) then proves the same
+path flips behaviour when the default is inverted, which is what makes 6.7 meaningful rather
+than incidental.
 
 **Read.** The load-bearing property is 6.5 + 6.6 together. Question defaults are
 fail-*open* (`True`) so an unattended run is never blocked by a permission gate — but
@@ -199,6 +219,136 @@ individually:
 ```bash
 for f in tests/unit/test_*.py; do PYTHONPATH=. .venv/bin/python "$f"; done
 ```
+
+## Why this worked claim was chosen
+
+> **`Museveni is currently well over the 90 years of age mark`**
+
+Everything in this suite runs against one claim rather than a spread of easy ones. That was
+deliberate, because a claim that the system *can* answer tests almost nothing — a green run
+proves only that the happy path still works. This claim is chosen to make three things visible at
+once.
+
+**The corpus genuinely cannot settle it.** Ugandan legislation does not record anyone's date of
+birth, so `corpus_search` returns `[]`. That is the *correct* answer, and it is the case that
+separates "found nothing" from "searched and failed" — a retriever that returned a weak match
+here would be worse than one that returns nothing. Test 3.x
+`test_the_legislation_corpus_cannot_settle_the_claim` pins this, so a future retriever change that
+starts returning spurious hits fails loudly instead of quietly degrading.
+
+**It forces the web tool.** The only way to answer is the open web, which means the permission
+matrix gets to decide whether the claim is answerable *at all* — not merely how well it is
+answered. In `CORPUS_ONLY` the correct outcome is a refusal to search, yielding `UNVERIFIED`.
+That is the sharpest available demonstration that authorization is a real constraint on
+answerability and not a policy note: a run that *could* have answered, and deliberately does not,
+is a stronger artefact than any assertion that it is not allowed to.
+
+**It is a moving target.** "Currently", "well over", "the 90 years of age mark" are all
+time-dependent and imprecise. A correct system should not be pinned to one verdict. This keeps
+the tests honest about the difference between retrieving a fact and reasoning about a claim, and
+it will not silently rot as time passes.
+
+The claim is a genuine weak point rather than a flattering one, which is the point. Every result
+below was recorded against a case the system cannot fully settle.
+
+## Traceability to the brief
+
+Week 4 activity 4 asks for four named classes of test. Each maps to a category, and each is
+covered by assertions rather than by code inspection alone.
+
+| Brief activity 4 requirement | Category | Cases | Covered by |
+|---|---|---|---|
+| Missing parameters | 2 | 7 | 2.1–2.5 reject or default; 2.7 optional-field fallbacks |
+| Unauthorized requests | 3 | 7 | 3.1–3.7, incl. call-count proof (3.5) and injection resistance (3.6) |
+| Unavailable services | 4 | 6 | 4.1–4.6, incl. partial (4.3) and total outage (4.5) |
+| Unexpected tool responses | 5 | 11 | 5.1–5.8 degrade; 5.9–5.11 pin three real defects |
+
+The other two Week 4 activities also have evidence here, though not as test categories:
+
+| Brief requirement | Evidence |
+|---|---|
+| Activity 5 — human approval before a higher-impact action | Category 6 (17 cases) against the `store_document` write |
+| Activity 2 — tools invoked through the orchestration layer | Categories 1 and 4 run the compiled graph, not the gateway in isolation |
+
+Note that the brief asks for approval "before any higher-impact action". `store_document` is
+that action: the only tool in the system that writes. Both retrieval tools are read-only, so
+there is nothing higher-impact for the gate to protect yet. The gate is built and proven against
+the one write that exists, ahead of the writes that will follow it.
+
+## Defect triage
+
+The three defects are not equal. Ranking them by what they would cost in production:
+
+| # | Defect | Location | Trigger | Production impact | Severity |
+|---|---|---|---|---|---|
+| D1 | Non-numeric `score` | `search_client.py:74` | Provider returns `"score": "high"` | Whole web half silently dropped by the node's catch-all; grounded verdict rests on corpus alone with no signal the web evidence is gone | **High** |
+| D2 | Non-dict result entry | `search_client.py:65-66` | `results: ["just-a-string"]` | Same catch-all consequence; one malformed entry poisons every sibling result in the payload | **High** |
+| D3 | Non-numeric `response_time` | `search_client.py:86-88` | Provider returns `"response_time": "fast"` | Cosmetic-only field, but it aborts the mapper *after* results are built, so it discards good evidence over a timing value | **Medium** |
+
+D3 is worth separating from D1/D2 precisely because it is low-consequence in itself and high-
+consequence by position: it is the last field parsed, so it throws away already-valid hits. A
+defect that discards correct work is worse than one that returns nothing, because nothing is
+visible to the user either way.
+
+All three share one root cause: **the mapper trusts the provider's types.** Tavily documents
+numeric fields, but the contract is not enforced at the boundary, and a single unexpected type
+escapes as an exception rather than as a handled degradation.
+
+D1 and D2 share a second-order problem, which is the actual finding. Neither is visible from the
+outside. The node's catch-all converts both into a clean empty response, so the run reports
+success. Without 5.8, this would have shipped as a silent evidence-loss bug rather than a red
+test.
+
+## Evidence scope — what these results do and do not establish
+
+Stated plainly so the results are not read as broader than they are.
+
+**Established:**
+
+- Authorization is enforced before the outbound call, not after it (3.5).
+- Permissions are unaffected by claim content, including injected instructions (3.6).
+- Authorization and consent are independent axes (3.7, and the whole of category 6).
+- Retrieval problems degrade to "no evidence"; they do not degrade to a verdict (4.5, 2.6).
+- The approval gate cannot be coerced into approving by a typo, a closed terminal, or a
+  questioner that itself fails (6.5, 6.6, 6.14).
+
+**Not established — outside what this suite can show:**
+
+- **No live provider call was made.** Every test uses static fixtures. The real Tavily response
+  shape is asserted against, not observed. If the production contract differs, these tests will
+  not notice.
+- **No test writes to the live corpus or embeddings database.** Category 4's corpus failures use
+  a non-existent path or a stub, so the real indexer and the real retriever are exercised
+  separately, never together.
+- **D3 is a real defect but the suite has not shown it occurring in the wild.** It is reachable
+  from a plausible provider response; no production incident is claimed.
+- **Timing is not asserted anywhere.** The suite runs in roughly three tenths of a second
+  because there is no network, so the run says nothing about production latency.
+- **Concurrency and multi-run isolation are untested.** Every case is single-threaded with
+  scripted input.
+
+**Determinism.** No test depends on wall-clock time, random seeds, network reachability, or a
+configured API key. The suite is hermetic and re-runnable, and it produces the same 120 results
+on any machine with the virtualenv present. That is what makes the three `test_GAP_*` cases
+trustworthy as pins: they fail and pass deterministically.
+
+## Regression risk in the current state
+
+The three `test_GAP_*` cases assert that the mapper **raises**. This is deliberate and should not
+be "fixed" by editing the tests to match current behaviour — that would destroy the only record
+that these defects exist.
+
+The correct sequence when the mapper is hardened:
+
+1. Add the guards in `TavilySearchClient.search`.
+2. Rewrite `test_GAP_*` to assert clean degradation (the names should change; `GAP` should not
+   survive into a fixed codebase).
+3. Confirm 5.8 still passes. It should, but only as the outer backstop — if 5.8 starts doing the
+   work on its own, the guards were not added and the tests were weakened instead.
+4. Re-record this results table with the new case names and a new run date.
+
+Anyone reviewing this file after a fix should expect the counts to change. Unexplained drift
+between this table and a later run is itself a finding.
 
 ## Open items
 
