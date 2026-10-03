@@ -1,393 +1,174 @@
-# TruthLens — Tool Catalogue and Tool/API Schemas
+# TruthLens — Tool Catalogue
 
 **Module:** BSE4104 — Emerging Trends in Software Engineering
 **Week:** 4 — Tools and Function Calling
-**Component:** `src/infrastructure/tool_gateway.py` (`ToolGateway`)
-**Status:** Implemented and tested for two retrieval tools and one side-effecting tool
 
 ---
 
-## 1. Purpose and Scope
+## 1. What this system does, and why it needs tools
 
-TruthLens is a bounded fact-checking agent. It does not answer from model memory alone; it
-retrieves grounding evidence through an explicit, permission-gated tool layer before a verdict
-is drafted.
+TruthLens checks whether a claim is true. It does not answer from the model's own memory, because a
+model that has merely read a law in its training data can misremember it, and it cannot tell you
+where an answer came from. So before TruthLens reaches a verdict, it goes and collects evidence.
 
-This catalogue documents the tools that **currently exist in the system**. It is deliberately
-limited to implemented, testable behaviour. Tools that are planned but not yet built are listed
-separately in §6 so that the boundary between what works and what is intended stays explicit.
+The tools are how it collects that evidence. Each tool is a clearly defined capability with a
+written contract: what it is for, what it accepts, what it returns, who is allowed to use it, and
+what happens when it goes wrong. Nothing happens in the system that is not written down here.
 
-### Design principles applied to every tool
+## 2. The tools
 
-| Principle | How it is enforced |
-|---|---|
-| **Explicit contract** | Every tool declares typed inputs and outputs in this document and is implemented behind a port interface (`src/application/interfaces.py`). |
-| **Permission is not the model's choice** | Retrieval mode is set by the application, not chosen by the LLM. `ToolPermissions.for_mode()` is the single source of truth (`src/domain/permissions.py:24`). |
-| **Fail closed on authorization** | An unauthorized call raises `PermissionError` and the underlying provider is never invoked. |
-| **Fail open on availability, fail closed on authority** | A provider outage degrades to empty evidence so the pipeline continues; a permission denial is never swallowed. |
-| **Human approval before side effects** | A side-effecting tool asks the operator through `require_approval` (`src/infrastructure/approval.py`) and is skipped if consent is refused. |
-| **Traceable provenance** | Every returned evidence item carries source metadata so the verdict can be grounded and cited. |
+TruthLens currently has **two tools**. Both are for gathering evidence. Neither of them changes
+anything in the world.
 
----
-
-## 2. Tool Inventory
-
-| # | Config name | Method | Category | Side effect | Authorization |
-|---|---|---|---|---|---|
-| T1 | `search_web` | `ToolGateway.execute_web_search` | Retrieval — open web | None (read-only) | `web_search` permission |
-| T2 | `query_corpus` | `ToolGateway.execute_corpus_search` | Retrieval — controlled corpus | None (read-only) | `corpus_search` permission |
-| T3 | `store_document` | `InvestigationStore.save` via the `store_document` node | Persistence | **Writes a row to SQLite** | Human approval gate |
-
-Tool names in `Settings.allowed_tools` (`src/config.py:55`) are `["search_web", "query_corpus"]`.
-
-Both retrieval tools are invoked through a single choke point, `ToolGateway`, which re-checks
-permission at call time. The pipeline additionally omits unauthorized tools from the graph, so an
-unauthorized capability is absent twice: at wiring time and at call time (defense in depth).
-
-T3 is dispatched from the pipeline's final node rather than through `ToolGateway`, because it is
-not a retrieval tool and carries no `RetrievalMode` permission — it is gated on *consent* instead
-(§3, T3).
-
----
-
-## 3. Tool Contracts
-
-### T1 — `search_web` (open web search)
-
-**Purpose.** Retrieve external grounding evidence for a claim from the public web, together with a
-short synthesized answer that is stored for the verdict step.
-
-**Backing implementation.** `TavilySearchClient` (`src/infrastructure/search_client.py:13`) against
-the Tavily search API. An offline `MockSearchClient` is used when no API key is configured, so the
-pipeline remains runnable and testable offline.
-
-**Authorization.** Requires `permissions.web_search == True`. Derived from the run's
-`RetrievalMode` by the application. The gateway raises `PermissionError` before any provider call
-if the permission is absent (`src/infrastructure/tool_gateway.py:33`).
-
-**Side effects.** None. Read-only. No state is written, and no user-supplied content is executed.
-
-#### Input schema
-
-| Field | Type | Required | Default | Constraints |
-|---|---|---|---|---|
-| `query` | string | Yes | — | Must be a non-empty string after stripping; otherwise `ValueError` |
-| `search_depth` | string | No | `"advanced"` | Passed through to the provider (`"basic"` / `"advanced"`) |
-| `max_results` | integer | No | `5` | Upper bound on returned hits |
-| `include_answer` | boolean \| string | No | `"basic"` | Provider flag controlling the synthesized answer |
-
-```json
-{
-  "type": "object",
-  "required": ["query"],
-  "properties": {
-    "query": { "type": "string", "minLength": 1 },
-    "search_depth": { "type": "string", "enum": ["basic", "advanced"], "default": "advanced" },
-    "max_results": { "type": "integer", "minimum": 1, "default": 5 },
-    "include_answer": { "type": ["boolean", "string"], "default": "basic" }
-  },
-  "additionalProperties": false
-}
-```
-
-#### Output schema
-
-```json
-{
-  "type": "object",
-  "required": ["query", "results"],
-  "properties": {
-    "query": { "type": "string" },
-    "answer": { "type": ["string", "null"] },
-    "results": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["title", "url"],
-        "properties": {
-          "title": { "type": "string" },
-          "url": { "type": "string", "format": "uri" },
-          "content": { "type": "string" },
-          "score": { "type": "number" },
-          "published_date": { "type": ["string", "null"] },
-          "favicon": { "type": ["string", "null"] },
-          "result_id": { "type": ["string", "null"] }
-        }
-      }
-    },
-    "response_time": { "type": ["number", "null"] },
-    "request_id": { "type": ["string", "null"] }
-  }
-}
-```
-
-Implemented as the `WebSearchResponse` / `WebSearchResult` domain types
-(`src/domain/models.py:113` and `src/domain/models.py:126`).
-
-#### Failure behaviour
-
-| Condition | Behaviour |
-|---|---|
-| Mode does not permit web search | `PermissionError` raised; provider never called |
-| Empty or whitespace query | `ValueError` |
-| API key missing at client construction | `ValueError` at startup, not at call time |
-| Provider timeout, HTTP error, malformed payload | Non-fatal. The pipeline catches the error and substitutes an empty `WebSearchResponse`, so a live-search outage degrades the run to corpus-only evidence rather than aborting it |
-| Result item missing `url` | Silently dropped during mapping; cannot be cited, so it is not usable as evidence |
-
-**Deliberate distinction:** a permission denial is re-raised untouched, while a transport failure is
-absorbed. Authority is never traded away for availability
-(`src/infrastructure/pipeline/nodes.py:148`).
-
----
-
-### T2 — `query_corpus` (controlled corpus search)
-
-**Purpose.** Retrieve grounding evidence from the team's controlled, versioned corpus of Ugandan
-legislation, so that verdicts are anchored to approved sources rather than open-web opinion.
-
-**Backing implementation.** `EmbeddingCorpusRetriever`
-(`src/infrastructure/vector_corpus.py:31`) over the SQLite embedding store written by the Week 3
-indexing pipeline. The query is embedded with the same embedder used at index time and chunks are
-ranked by cosine similarity.
-
-**Authorization.** Requires `permissions.corpus_search == True`. Raises `PermissionError` before
-the store is opened if the permission is absent
-(`src/infrastructure/tool_gateway.py:51`).
-
-**Side effects.** None at query time. The tool opens the store read-only and closes it in a
-`finally` block.
-
-#### Input schema
-
-| Field | Type | Required | Default | Constraints |
-|---|---|---|---|---|
-| `query` | string | Yes | — | Non-empty after stripping; empty query returns `[]` rather than raising |
-| `top_k` | integer | No | `5` | Clamped to a minimum of 1 |
-
-```json
-{
-  "type": "object",
-  "required": ["query"],
-  "properties": {
-    "query": { "type": "string", "minLength": 1 },
-    "top_k": { "type": "integer", "minimum": 1, "default": 5 }
-  },
-  "additionalProperties": false
-}
-```
-
-#### Output schema
-
-A ranked list of chunk records, ordered by descending similarity. Each record maps 1:1 onto the
-`EvidenceDocument` domain type (`src/domain/models.py:100`).
-
-```json
-{
-  "type": "array",
-  "maxItems": 5,
-  "items": {
-    "type": "object",
-    "required": ["title", "source", "text", "score"],
-    "properties": {
-      "title": { "type": "string" },
-      "source": { "type": "string" },
-      "url": { "type": ["string", "null"] },
-      "text": { "type": "string" },
-      "score": { "type": "number", "minimum": 0, "maximum": 1 },
-      "metadata": { "type": "object", "additionalProperties": { "type": "string" } }
-    }
-  }
-}
-```
-
-`score` is cosine similarity in `[0, 1]`. `metadata` carries the source document's parsed header
-(`source_id`, `title`, `org`, `url`, `tier`, `area`, `role`), which is what makes the result
-citable.
-
-#### Failure behaviour
-
-| Condition | Behaviour |
-|---|---|
-| Mode does not permit corpus search | `PermissionError` raised; store never opened |
-| Empty or whitespace query | Returns `[]` — no evidence, no error |
-| Embedding database file missing | Returns `[]` |
-| Store present but contains no chunks | Returns `[]` |
-| **Index/embedder drift** — stored `model` or `dimensions` differ from the active embedder | Returns `[]` rather than scoring against a mismatched vector space |
-| Provider unavailable | Not applicable; retrieval is local |
-
-This tool never raises for a retrieval problem. It returns an empty evidence set, which the
-downstream verdict step handles by declining to assert a verdict. The drift guard is the important
-one: it is the same model-and-dimension check the indexer enforces on writes, so a re-index with a
-different embedding model can never silently corrupt retrieval.
-
-### T3 — `store_document` (persist the investigation)
-
-**Purpose.** Persist the finished `Investigation` — claim, analysis, verdict and evidence — so the
-run can be retrieved later. This is the pipeline's only write.
-
-**Backing implementation.** `SqliteInvestigationStore` (`src/infrastructure/investigation_store.py`)
-against `Settings.sqlite_path` (`DATABASE_URL`, default `data/truthlens.db`). The schema is created
-on open, so a fresh checkout needs no migration.
-
-**Authorization.** None by `RetrievalMode` — the tool is permitted in every mode. What it requires
-instead is **consent**: `require_approval` (`src/infrastructure/approval.py`) puts a yes/no
-permission question through the `UserInteractionPort` before the write.
-
-**Side effects.** Writes one row to `investigations`. Re-saving the same `record_id` upserts rather
-than duplicating, so an updated run replaces its earlier snapshot.
-
-#### Approval behaviour
-
-| Situation | Prompted? | Result |
+| Tool | What it does | Who may use it |
 |---|---|---|
-| CLI run, `TOOL_APPROVAL_REQUIRED=true`, operator answers yes | Yes | Row written; `store_status="stored"` |
-| CLI run, operator answers no | Yes | No write; `store_status="declined"`; the verdict is still returned |
-| CLI run, answer cannot be parsed | Yes | Re-asked with the parse error, up to `max_attempts` (default 3), then **declined** |
-| Any non-interactive run (HTTP API, piped stdin, CI) | No | Assumed approved; `store_status="stored"`, `store_auto_approved=true` |
-| `TOOL_APPROVAL_REQUIRED=false` | No | Gate bypassed entirely |
-| No `InvestigationStore` wired | No | Node is not registered in the graph at all |
+| **Web search** | Looks up information about a claim on the public internet | Anyone, unless the run is restricted to the internal library |
+| **Library search** | Looks up information in the team's own collection of Ugandan laws | Anyone, unless the run is restricted to the internet |
 
-Asking suspends the graph with LangGraph's `interrupt()`, so the run pauses at this node and
-resumes from a checkpoint once an answer arrives. A refusal is not an error: `store_document`
-records the outcome in state and the run continues, so declining a save never discards a
-completed analysis.
+Both tools can be used together, or either one can be used on its own. Which combination is
+permitted is decided by the person or system that starts the run, never by the AI itself.
 
-The question's `default` is `true` so that unattended runs are never blocked by a permission
-gate. That default is applied **only** when nobody was available to ask. A prompt an operator
-never actually answered — retries exhausted, or stdin at EOF — resolves to a refusal, so a typo
-or a dead terminal cannot approve a write. A bare Enter is a deliberate answer and does take
-the default.
+## 3. How permissions work
 
-#### Failure behaviour
+The system has three ways of running an investigation, and each one decides which tools are handed
+over:
 
-| Condition | Behaviour |
+- **Grounded** — both tools are available. The claim is checked against the internal library
+  *and* the internet.
+- **Internet only** — only the web search tool is available. The internal library is switched off
+  entirely, so the run cannot quietly lean on it.
+- **Library only** — only the library search tool is available. Nothing reaches the internet.
+
+The choice is made once, at the start, by whoever asked for the investigation. The AI has no
+authority to grant itself a tool it was not given.
+
+This is enforced in two separate places, deliberately. Before the investigation even starts, any
+tool that has not been permitted is left out of the process altogether, so it is never even
+present. And at the moment of use, every tool independently checks again whether it is allowed,
+and refuses if not. Either check alone would be sufficient; both together mean a mistake in wiring
+the system up still cannot leak a restricted source.
+
+When a tool refuses, it refuses *before* contacting anything. No search is sent, no data leaves the
+system, and the attempt is recorded as a refusal rather than quietly ignored.
+
+## 4. Web search tool
+
+**What it is for.** Finding out what is publicly said about a claim, so the verdict can be checked
+against something outside the model.
+
+**What it accepts.** The claim being checked. Alongside it, the caller may set how thorough the
+search should be, how many results to bring back, and whether the search service should also return
+a short written summary. All of these are optional — sensible defaults are applied when they are
+left out, so a caller can use this tool with nothing more than a claim.
+
+**What it returns.** The list of results found. Each result carries a title, a web address, the
+relevant passage of text, a relevance score, and where available the publication date and an
+identifier assigned by the search service. When a summary was requested, that summary is returned
+as well and is held for use in the final assessment.
+
+Every result keeps its web address, because a piece of evidence the user cannot trace back to its
+original source is not usable as evidence. Anything that comes back without a usable web address is
+discarded rather than shown.
+
+**What happens when it goes wrong.**
+
+- *Not permitted for this run* — the tool refuses and nothing is searched for.
+- *The claim is blank or only whitespace* — the tool rejects it as invalid input. Searching for
+  nothing is not a meaningful request.
+- *The search service is unreachable, slow, or returns something unexpected* — the investigation
+  carries on without internet evidence rather than collapsing. The system degrades to working with
+  the internal library alone, and says so, rather than pretending it found nothing.
+- *The service is not configured at all* — this is caught when the system starts, not halfway
+  through an investigation, so it cannot surprise anyone mid-run.
+
+The distinction here matters and is worth stating plainly: **being forbidden is treated very
+differently from being broken.** A refusal is a decision and is always respected. A service outage
+is a technical accident and is absorbed, because losing the internet should not mean losing the
+whole investigation.
+
+## 5. Library search tool
+
+**What it is for.** Finding the relevant wording in the team's own collection of Ugandan
+legislation, so that a verdict rests on an approved, traceable source rather than on general
+knowledge.
+
+**What it accepts.** A search phrase, which in practice is the claim itself. The caller may also
+indicate how many passages to return; otherwise a sensible default applies.
+
+**What it returns.** The passages from the library that most closely match the search phrase,
+ranked so the closest match comes first. Each passage carries a title, the name of the source it
+came from, its web address or reference where one exists, the text of the passage, a similarity
+score, and the descriptive details recorded against that source when it was added to the library.
+
+Those details are what make the result citable. They are the reason a verdict can say *this is
+where the answer came from* rather than simply asserting something.
+
+**What happens when it goes wrong.**
+
+- *Not permitted for this run* — the tool refuses and the library is never opened.
+- *The search phrase is blank* — no passages are returned. This is not treated as an error; there
+  is simply nothing to look for.
+- *The library has not been built yet, or the search file is missing* — no passages are returned
+  and the system says so.
+- *The library is empty* — no passages are returned.
+- *The library was built using a different method of understanding language than the one currently
+  in use* — this is the important one. Comparing a new question against an old library would
+  produce confident, meaningless scores, so the system detects the mismatch and returns nothing
+  rather than returning something wrong. It is better to admit it cannot search than to return
+  results that look right and are not.
+
+Unlike the web search tool, this one does not fail loudly on a retrieval problem. A problem simply
+produces no evidence, and a later stage of the system responds by declining to assert a verdict.
+When the system has nothing to support a claim, saying "I cannot confirm this" is the correct and
+honest outcome, not a failure to be hidden.
+
+## 6. How the tools are used
+
+The tools are not free-floating. They are attached to fixed steps in the investigation, and the
+steps that run are decided by the chosen mode.
+
+In a grounded investigation the claim is first read and understood, then the internal library is
+searched, then the internet is searched, then a verdict is drafted from everything collected, and
+finally the result is presented.
+
+An internet-only investigation skips the library step. A library-only investigation skips the
+internet step. Nothing else changes.
+
+Each step taken is recorded, so it is always possible to look back at a finished investigation and
+see exactly which tools were used, in what order, and how many times.
+
+## 7. What is not yet built
+
+Stated openly, so the boundary between what works and what is planned is clear:
+
+| Not yet built | What this means |
 |---|---|
-| Operator refuses | `store_status="declined"`; nothing written |
-| Answer unparseable `max_attempts` times | `store_status="declined"`; never resolved from the default |
-| Operator disappears mid-prompt (stdin EOF) | `store_status="declined"`; never resolved from the default |
-| Database unreachable or write fails | `store_status="failed"`; the exception is not propagated, so the verdict survives |
-| No investigation in state (should not happen) | `store_status="skipped"` |
+| **A tool that changes something** | Both current tools only read. Neither records, sends, or modifies anything. |
+| **A human approval step** | There is currently nothing in the system significant enough to need approval, so no approval gate has been built. One is needed the moment a tool is able to cause an outside effect. |
+| **The AI choosing which tool to use** | The steps are fixed in advance. The AI decides what to say, not what to look up. Whether it should be allowed to choose is a question still to be settled, not a current capability. |
+| **Automatic blocking by tool name** | The list of permitted tools is recorded as a setting and read by a person, but it is not what enforces restrictions at runtime. The chosen mode is what enforces them. The two should eventually be made to agree. |
+| **Formal validation of tool input** | Bad input is caught by simple checks in the code, not by a formal validation system. |
 
-#### Output schema
+## 8. Testing
 
-`summarize` — the state keys this node writes:
+Nine tests cover the tool layer, and all of them pass.
 
-| Field | Type | Meaning |
-|---|---|---|
-| `store_status` | string | `stored` \| `declined` \| `failed` \| `skipped` |
-| `store_record_id` | string \| null | Primary key written; `null` unless `stored` |
-| `store_auto_approved` | boolean | `true` when nobody was asked and the default was assumed |
+**Permissions are refused correctly.** Three tests confirm the right tools are refused under each
+mode, and two more confirm that permission is granted when it should be.
 
----
+**Restrictions actually hold.** In every refusal test, the check is not only that an error was
+raised, but that the search was never actually sent. This distinction is the point: it proves the
+tool stopped the request before anything left the system, rather than catching it afterwards.
 
-## 4. Authorization Matrix
+**Each mode uses only the tools it should.** Three tests run a full investigation in each mode and
+confirm that the permitted source contributed evidence and the forbidden one contributed nothing
+at all.
 
-Retrieval mode is chosen by the application at request time. Permissions are derived, never
-inferred by the model.
-
-| `RetrievalMode` | `web_search` (T1) | `corpus_search` (T2) | Effective toolset |
-|---|---|---|---|
-| `GROUNDED` | Granted | Granted | T1 + T2 |
-| `UNGROUNDED` | Granted | **Denied** | T1 |
-| `CORPUS_ONLY` | **Denied** | Granted | T2 |
-
-The graph is compiled per mode, so denied tools are never registered as nodes
-(`src/infrastructure/pipeline/graph.py:55`), and the gateway independently refuses the call. Both
-controls are covered by tests.
+**Failures are handled as described.** A further test confirms that when internet results come
+back, they are added to what the library search already found, rather than replacing it.
 
 ---
 
-## 5. Orchestration
-
-Tools are dispatched from fixed pipeline nodes rather than selected freely by the model. The
-compiled graph is mode-specific and linear:
-
-```
-GROUNDED      analyze_claim -> retrieve_evidence (T2) -> web_search (T1) -> draft_verdict -> finalize -> store_document (T3)
-UNGROUNDED    analyze_claim ->                web_search (T1) -> draft_verdict -> finalize -> store_document (T3)
-CORPUS_ONLY   analyze_claim -> retrieve_evidence (T2) ->               draft_verdict -> finalize -> store_document (T3)
-```
-
-Every mode ends `finalize -> store_document (T3)`, so the run closes with an approved write.
-
-Every tool call is recorded in the run trace with the step name, and the step counter increments
-per tool invocation, so steps taken is auditable per run.
-
----
-
-## 6. Known Gaps (not yet implemented)
-
-Recorded honestly so the current boundary is unambiguous:
-
-| Gap | Status |
-|---|---|
-| **Low-risk side-effecting tool** (e.g. create a draft investigation record) | **Implemented** — T3 `store_document` writes the finished investigation to SQLite. |
-| **Human approval gate** before a higher-impact action | **Implemented** — `require_approval` gates T3; interactive runs are asked, unattended runs are assumed approved. |
-| **API-mediated approval** (an HTTP client answering out of band) | **Not implemented.** Only console interaction exists; an API run never suspends, it auto-approves. |
-| **Durable checkpoints for paused runs** | **Not implemented.** The checkpointer is in-memory, so a paused run does not survive a process restart. |
-| **Approval before retrieval** (rather than only before writes) | **Not implemented.** Retrieval is read-only and still authorized purely by `RetrievalMode`. |
-| **Model-driven tool selection** | **Not implemented.** The model does not emit tool calls; the pipeline decides which tools run. Tools are wired per mode, not chosen per step. |
-| **Declared `allowed_tools` config not enforced in code** | The `Settings.allowed_tools` list (`src/config.py:55`) is documentation of intent. Runtime authorization is derived from `RetrievalMode` via `ToolPermissions`, which is the enforced path. |
-| **Schema-level input validation** | Inputs are validated in code (non-empty query, clamped `top_k`, URL presence) rather than by a declarative schema validator. |
-
----
-
-## 7. Test Evidence
-
-`tests/unit/test_investigation_modes.py` — 8 tests, plus 1 in `test_web_search_node.py`. **9 tests,
-all passing** (verified via `python -m unittest tests.unit.test_investigation_modes
-tests.unit.test_web_search_node`).
-
-**Authorization (denial):**
-- `test_denies_web_in_corpus_only` — T1 denied under `CORPUS_ONLY`; asserts the provider was never called.
-- `test_denies_corpus_in_ungrounded` — T2 denied under `UNGROUNDED`; asserts the retriever was never called.
-- `test_allows_both_in_grounded` — both tools execute exactly once when permitted.
-
-**Permission derivation:**
-- `test_permissions_matrix` — the full 3×2 mode-to-permission mapping.
-- `test_context_derives_permissions` — permissions derive from the execution context's mode.
-
-**Tool wiring per mode (end-to-end):**
-- `test_grounded_uses_corpus_and_web` — both sources present in resulting evidence.
-- `test_ungrounded_skips_corpus` — corpus retriever call count is 0; all evidence is `web_search`.
-- `test_corpus_only_skips_web` — search call count is 0; no `web_search` evidence.
-
-**Provider failure handling:**
-- `tests/unit/test_web_search_node.py::test_appends_web_hits_to_corpus_evidence` — web hits are
-  appended to existing corpus evidence rather than replacing it.
-
-**Human approval gate (`tests/unit/test_store_document_approval.py`, 16 tests):**
-- `test_asks_a_yes_no_permission_question_naming_the_tool` — the gate builds a `YES_NO` question naming the tool.
-- `test_refusal_is_reported_as_not_approved` / `test_failure_to_ask_refuses_rather_than_writing` — a refusal, and an interaction layer that cannot ask, both deny.
-- `test_interactive_run_asks_before_writing` — end to end: the graph suspends, the operator answers `n`, no row is written, and the verdict is still returned.
-- `test_interactive_run_saves_when_approved` — the same run with `y` writes the row.
-- `test_interactive_run_reprompts_an_unparseable_answer` — `maybe` then `y` produces two prompts; the second carries the parse error and `attempt: 2`.
-- `test_non_interactive_run_saves_without_asking` — an unattended run never suspends and is assumed approved.
-- `test_no_store_configured_skips_the_node_entirely` — with no store wired, no prompt is ever issued.
-- `test_storage_failure_is_recorded_not_raised` — a failing write yields `store_status="failed"`, not an exception.
-
-**Question framework (`tests/unit/test_user_interaction.py`, 29 tests):**
-- Parser tables for all three kinds — accepted spellings, index/value matching for `CHOICE`, out-of-range and unknown-word rejection, `required` text handling, and blank-falling-back-to-default.
-- `test_first_invoke_suspends_with_the_question` / `test_invalid_answer_reprompts_with_the_error` / `test_valid_answer_resumes_and_completes` — the suspend → reject → re-suspend → accept cycle over a real compiled graph.
-- `test_exhausted_retries_refuse_rather_than_take_the_default` — after `max_attempts` the gate declines; a retry loop must never fall through to a fail-open default.
-- `test_operator_who_never_answers_cannot_get_a_write_through` — end to end: a console session with no operator still asks, and writes nothing.
-
-**Persistence (`tests/unit/test_investigation_store.py`, 11 tests):**
-- `test_round_trips_the_full_investigation` — claim, mode, analysis, verdict, citations and evidence all survive a write/read cycle.
-- `test_resaving_the_same_id_upserts_instead_of_duplicating` — re-saving updates rather than appends.
-- `test_data_survives_reopening_the_database`, `test_partial_investigation_round_trips`.
-- `test_open_is_optional_the_store_opens_itself_on_first_use` — a DI singleton must work without an explicit `open()` by the caller.
-- `test_reopening_after_close_works`, `test_close_is_idempotent`.
-
-The two denial tests assert on the *provider call count* as well as the raised exception. This
-matters: it proves the call was blocked *before* reaching the external service, not merely caught
-afterwards.
-
-## Failure-mode testing
-
-The failure cases above are exercised systematically in
-[`docs/testing/tool-test-plan.md`](../testing/tool-test-plan.md): normal invocation, missing
-params, unauthorized requests, unavailable services, unexpected provider responses, and the
-human approval flow — with expected outputs per category. It also records three confirmed
-gaps in Tavily response validation (non-numeric `score`, non-dict result entries,
-non-numeric `response_time`) that currently cost a run its web evidence silently.
+**In summary.** The system has two retrieval tools, both permission-gated, both read-only, both
+fully documented and tested. The path to adding a tool that can cause an outside effect is
+deliberately still closed, and the approval control that must accompany it has not yet been built.

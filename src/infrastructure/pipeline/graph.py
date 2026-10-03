@@ -50,6 +50,17 @@ from src.infrastructure.pipeline.nodes import (
 )
 from src.infrastructure.tool_gateway import ToolGateway
 
+"""
+new updated tool design
+
+for the update we shall go like this
+
+text_evidence  ->  extract_claims  ->  for each claim (analyze_claim )  -> combine_verdicts  -> save_verdict  ->  end
+
+
+analyze_claim is a single agent call that has a query_corpus and query_web tool and another tool is going to be a critic, stop conditions should be there 
+"""
+
 
 def build_pipeline_graph(
     llm: LLMPort,
@@ -73,17 +84,17 @@ def build_pipeline_graph(
     permissions = ToolPermissions.for_mode(mode)
 
     builder = StateGraph(InvestigationState)
-    builder.add_node("analyze_claim", build_analyze_claim_node(llm, prompts))
+    builder.add_node("analyze_claim", build_analyze_claim_node(llm, prompts))  # type: ignore[]
     if permissions.corpus_search:
-        builder.add_node("retrieve_evidence", build_retrieve_evidence_node(tools))
+        builder.add_node("retrieve_evidence", build_retrieve_evidence_node(tools))  # type: ignore[]
     if permissions.web_search:
-        builder.add_node("web_search", build_web_search_node(tools))
-    builder.add_node("draft_verdict", build_draft_verdict_node(llm, prompts))
-    builder.add_node("finalize", build_finalize_node())
+        builder.add_node("web_search", build_web_search_node(tools))  # type: ignore[]
+    builder.add_node("draft_verdict", build_draft_verdict_node(llm, prompts))  # type: ignore[]
+    builder.add_node("finalize", build_finalize_node())  # type: ignore[]
     if store is not None:
         builder.add_node(
             "store_document",
-            build_store_document_node(
+            build_store_document_node(  # type: ignore[]
                 interaction, store, approval_enabled=approval_enabled
             ),
         )
