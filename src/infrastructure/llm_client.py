@@ -12,8 +12,14 @@ Both implement `src.application.interfaces.LLMPort`.
 from __future__ import annotations
 
 import json
-from typing import TypeVar
+from typing import Any, TypeVar
 
+from src.application.agent import (
+    AgentMessage,
+    ModelTurn,
+    ToolCall,
+    ToolSpec,
+)
 from src.application.interfaces import LLMPort, Message
 
 T = TypeVar("T")
@@ -71,6 +77,101 @@ class GeminiLLMClient:
         content = response.choices[0].message.content
         return content or ""
 
+    def complete_with_tools(
+        self,
+        messages: list[AgentMessage],
+        *,
+        tools: list[ToolSpec],
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+    ) -> ModelTurn:
+        """Bind `tools` and return one turn, native tool calls preferred.
+
+        Falls back to a single JSON turn when the provider rejects the
+        `tools` parameter (or has no native support): the same tools are
+        described in the system message and the model is asked to reply
+        with `{"tool": ..., "arguments": {...}}` or a final answer. The
+        agent loop cannot tell the difference — it only ever reads
+        `ModelTurn`.
+        """
+        if not tools:
+            return self._plain_tool_turn(
+                messages, temperature=temperature, max_tokens=max_tokens
+            )
+        try:
+            return self._native_tool_turn(
+                messages, tools, temperature=temperature, max_tokens=max_tokens
+            )
+        except Exception:  # noqa: BLE001 — provider may not support `tools`
+            return self._plain_tool_turn(
+                messages, tools, temperature=temperature, max_tokens=max_tokens
+            )
+
+    def _native_tool_turn(
+        self,
+        messages: list[AgentMessage],
+        tools: list[ToolSpec],
+        *,
+        temperature: float | None,
+        max_tokens: int | None,
+    ) -> ModelTurn:
+        response = self._client.chat.completions.create(
+            model=self.model,
+            messages=_to_openai_messages(messages),
+            tools=[_to_openai_tool(spec) for spec in tools],
+            tool_choice="auto",
+            temperature=self._temperature if temperature is None else temperature,
+            max_tokens=self._max_tokens if max_tokens is None else max_tokens,
+        )
+        message = response.choices[0].message
+        calls: list[ToolCall] = []
+        for raw in getattr(message, "tool_calls", None) or []:
+            name = getattr(getattr(raw, "function", None), "name", "") or ""
+            if not name:
+                continue
+            calls.append(
+                ToolCall(
+                    id=str(getattr(raw, "id", "") or name),
+                    name=name,
+                    arguments=_parse_arguments(
+                        getattr(getattr(raw, "function", None), "arguments", None)
+                    ),
+                )
+            )
+        return ModelTurn(content=message.content or "", tool_calls=calls)
+
+    def _plain_tool_turn(
+        self,
+        messages: list[AgentMessage],
+        tools: list[ToolSpec] | None = None,
+        *,
+        temperature: float | None,
+        max_tokens: int | None,
+    ) -> ModelTurn:
+        """Tool protocol expressed in prose, for providers without native calls."""
+        system = "\n\n".join(item.content for item in messages if item.role == "system")
+        if tools:
+            system = f"{system}\n\n{_tool_protocol_prompt(tools)}" if system else (
+                _tool_protocol_prompt(tools)
+            )
+        payload: list[dict[str, object]] = [{"role": "system", "content": system}]
+        for message in messages:
+            if message.role == "system":
+                continue
+            if message.role == "tool":
+                payload.append(
+                    {"role": "user", "content": f"TOOL RESULT\n{message.content}"}
+                )
+            else:
+                payload.append({"role": message.role, "content": message.content})
+        response = self._client.chat.completions.create(
+            model=self.model,
+            messages=payload,
+            temperature=self._temperature if temperature is None else temperature,
+            max_tokens=self._max_tokens if max_tokens is None else max_tokens,
+        )
+        return _tool_turn_from_text(response.choices[0].message.content or "")
+
     def complete_structured(
         self,
         messages: list[Message],
@@ -104,7 +205,19 @@ class MockLLMClient:
     `complete_text` returns a marker string. `complete_structured` honours a
     JSON payload embedded in the final user message; otherwise it returns the
     closest constructible model instance (all-optional models only).
+
+    `script` drives `complete_with_tools`: it is replayed one turn per call,
+    which lets a test dictate an exact agent trajectory offline. Past the end
+    of the script (and with no script at all) it returns an empty final turn,
+    so an unconfigured mock settles rather than spinning.
     """
+
+    @staticmethod
+    def _echo(messages: list[AgentMessage]) -> str:
+        for message in reversed(messages):
+            if message.role == "user":
+                return message.content[:60]
+        return ""
 
     def __init__(
         self,
@@ -112,10 +225,13 @@ class MockLLMClient:
         model: str = "mock-llm",
         temperature: float = 0.0,
         max_tokens: int = 512,
+        script: list[ModelTurn] | None = None,
     ) -> None:
         self.model = model
         self._temperature = temperature
         self._max_tokens = max_tokens
+        self.script: list[ModelTurn] = list(script or [])
+        self.calls = 0
 
     def complete_text(
         self,
@@ -140,3 +256,139 @@ class MockLLMClient:
         except json.JSONDecodeError:
             payload = {}
         return response_model.model_validate(payload)
+
+    def complete_with_tools(
+        self,
+        messages: list[AgentMessage],
+        *,
+        tools: list[ToolSpec],
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+    ) -> ModelTurn:
+        """Replay a scripted list of turns, one per call.
+
+        `script` is what makes the agent loop testable offline: each entry
+        is the exact turn the "model" returns, so a test can script
+        tool-call-then-answer, or a run that burns its whole budget. Once
+        the script is exhausted every further call returns an empty final
+        turn, which is also the default when no script is given — so a
+        mock with no script settles immediately instead of spinning.
+        """
+        self.calls += 1
+        index = self.calls - 1
+        if index < len(self.script):
+            return self.script[index]
+        return ModelTurn(content=f"[mock:{self.model}] {self._echo(messages)}")
+
+
+# --- tool-calling translation helpers ------------------------------------
+
+
+def _to_openai_messages(messages: list[AgentMessage]) -> list[dict[str, object]]:
+    """Render the conversation in the OpenAI chat-completions shape."""
+    payload: list[dict[str, object]] = []
+    for message in messages:
+        if message.role == "tool":
+            payload.append(
+                {
+                    "role": "tool",
+                    "content": message.content,
+                    "tool_call_id": message.tool_call_id or "",
+                }
+            )
+            continue
+        entry: dict[str, object] = {"role": message.role, "content": message.content}
+        if message.role == "assistant" and message.tool_calls:
+            entry["tool_calls"] = [
+                {
+                    "id": call.id,
+                    "type": "function",
+                    "function": {
+                        "name": call.name,
+                        "arguments": json.dumps(call.arguments),
+                    },
+                }
+                for call in message.tool_calls
+            ]
+        payload.append(entry)
+    return payload
+
+
+def _to_openai_tool(spec: ToolSpec) -> dict[str, object]:
+    """Render one `ToolSpec` as an OpenAI function-tool definition."""
+    return {
+        "type": "function",
+        "function": {
+            "name": spec.name,
+            "description": spec.description,
+            "parameters": spec.parameters
+            or {"type": "object", "properties": {}},
+        },
+    }
+
+
+def _tool_protocol_prompt(tools: list[ToolSpec]) -> str:
+    """Describe the JSON tool protocol for providers without native calls."""
+    catalogue = "\n".join(
+        f"- {spec.name}: {spec.description} "
+        f"arguments {json.dumps(spec.parameters or {})}"
+        for spec in tools
+    )
+    return (
+        "TOOL CALLING\n"
+        f"You may call these tools:\n{catalogue}\n\n"
+        "To call one, reply with a single JSON object and nothing else:\n"
+        '{"tool": "<tool name>", "arguments": {...}}\n\n'
+        "When you have enough evidence, reply with your final answer as plain "
+        "prose and do not request a tool."
+    )
+
+
+def _tool_turn_from_text(text: str) -> ModelTurn:
+    """Read a JSON tool request out of a plain-text response.
+
+    Anything that is not a recognisable tool request is treated as the
+    model's final answer, which is the same thing the native path does
+    when it returns no tool calls.
+    """
+    stripped = _strip_fence(text)
+    try:
+        payload = json.loads(stripped)
+    except (json.JSONDecodeError, TypeError):
+        return ModelTurn(content=text.strip())
+    if not isinstance(payload, dict):
+        return ModelTurn(content=text.strip())
+    name = str(payload.get("tool") or payload.get("name") or "").strip()
+    if not name:
+        return ModelTurn(content=text.strip())
+    raw_arguments = payload.get("arguments")
+    if not isinstance(raw_arguments, dict):
+        raw_arguments = {}
+    return ModelTurn(
+        content=str(payload.get("content") or ""),
+        tool_calls=[ToolCall(id=f"call_{name}", name=name, arguments=raw_arguments)],
+    )
+
+
+def _strip_fence(text: str) -> str:
+    """Strip a markdown code fence, as `complete_structured` already does."""
+    stripped = text.strip()
+    if stripped.startswith("```"):
+        stripped = stripped.strip("`").strip()
+        if stripped.lower().startswith("json"):
+            stripped = stripped[4:]
+        return stripped.strip()
+    return stripped
+
+
+def _parse_arguments(raw: Any) -> dict[str, Any]:
+    """Coerce a provider's tool arguments into a dict, never raising."""
+    if isinstance(raw, dict):
+        return raw
+    if not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
