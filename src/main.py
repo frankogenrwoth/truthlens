@@ -199,9 +199,12 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--host", default=None, help="override APP_HOST")
     parser.add_argument("--port", type=int, default=None, help="override APP_PORT")
     parser.add_argument(
-        "--json",
+        "--report",
         action="store_true",
-        help="print the raw investigation JSON instead of a formatted report",
+        help=(
+            "print the human-readable report instead of the raw "
+            "investigation JSON (a CLI run prints raw JSON by default)"
+        ),
     )
     parser.add_argument(
         "--mode",
@@ -260,10 +263,14 @@ def main(argv: list[str] | None = None) -> None:
         args.claim,
         mode=RetrievalMode(args.mode),
     )
-    if args.json:
-        print(json.dumps(dataclasses.asdict(result), indent=2, default=str))
-    else:
+    # Raw JSON by default, report on request. The formatter is a lossy view:
+    # it drops `stop_reason`, `tool_calls` and the raw text, which are what
+    # you actually need while tuning the agent's budgets. `--report` is still
+    # there for when a human is the reader.
+    if args.report:
         print(_format_investigation(result))
+    else:
+        print(json.dumps(dataclasses.asdict(result), indent=2, default=str))
 
 
 if __name__ == "__main__":  # pragma: no cover
