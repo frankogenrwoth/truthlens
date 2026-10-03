@@ -24,6 +24,7 @@ from src.adapters.api.router import build_api_router
 from src.config import Settings, load_settings
 from src.container import Container
 from src.domain.models import RetrievalMode
+from src.infrastructure.user_interaction import ConsoleUserInteraction
 
 APP_NAME = "TruthLens"
 API_PREFIX = "/api/v1"
@@ -156,9 +157,23 @@ def main(argv: list[str] | None = None) -> None:
             "corpus-only (corpus only)"
         ),
     )
+    parser.add_argument(
+        "--approve-tools",
+        dest="approve_tools",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help=(
+            "ask before running side-effecting tools such as saving the "
+            "investigation (default: TOOL_APPROVAL_REQUIRED)"
+        ),
+    )
     args = parser.parse_args(argv)
 
     settings = load_settings()
+    if args.approve_tools is not None:
+        settings = dataclasses.replace(
+            settings, tool_approval_required=args.approve_tools
+        )
 
     if args.serve or (args.claim is None and not sys.stdin.isatty()):
         import uvicorn
@@ -178,6 +193,10 @@ def main(argv: list[str] | None = None) -> None:
 
     container = Container()
     container.settings.override(settings)
+    # A CLI run has a terminal to prompt on, so side-effecting tools may
+    # ask for approval. The container default stays non-interactive because
+    # the same container backs the HTTP server.
+    container.user_interaction.override(ConsoleUserInteraction())
     if container.service() is None:
         print("ERROR: Claim-verification workflow is not available — nothing to run.",
               file=sys.stderr)

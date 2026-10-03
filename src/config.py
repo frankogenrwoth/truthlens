@@ -56,6 +56,11 @@ class Settings:
         default_factory=lambda: ["search_web", "query_corpus"]
     )
 
+    # Human approval before side-effecting tools (currently `store_document`).
+    # When true, an interactive run asks the operator to confirm each write;
+    # unattended runs cannot be asked and proceed on the gate's default.
+    tool_approval_required: bool = False
+
     sqlite_path: str = "data/truthlens.db"
 
     @property
@@ -140,6 +145,7 @@ def load_settings(env_file: Path | str | None = None) -> Settings:
         allowed_tools=_list(
             os.getenv("ALLOWED_TOOLS"), ["search_web", "query_corpus"]
         ),
+        tool_approval_required=_bool(os.getenv("TOOL_APPROVAL_REQUIRED"), False),
         sqlite_path=os.getenv("DATABASE_URL", "data/truthlens.db")
         .replace("sqlite:///", "", 1),
     )

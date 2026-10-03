@@ -1,180 +1,227 @@
-# Week 4 Progress Report — TruthLens
+# BSE4104 WEEK 4 PROGRESS REPORT
 
-**Group:** BSE4104 Capstone — TruthLens
-**Week ending:** Thursday 25 September 2026
-**Week:** Week 4 — Tools and Function Calling
-**Submitted by:** Dorcus (QA/Security Lead)
+**TRUTHLENS — AI-NATIVE & AGENTIC ENGINEERING CAPSTONE PROJECT**
+**WEEK ENDING: 25 SEPTEMBER 2026**
+**GROUP NAME: GROUP L EVENING**
+**WEEK FOCUS: Tools and Function Calling**
 
----
-
-## 1. Work completed against weekly objectives
-
-| Deliverable | Status | Evidence |
-|---|---|---|
-| Tool Design — 2 tools defined with full contracts | **Done** | `docs/tool-catalogue.md` — purpose, input schema, output schema, authorization, failure behaviour for `query_corpus` and `web_search` |
-| Tool Implementation — both tools wired to pipeline | **Done** | `src/infrastructure/tool_gateway.py`, `src/infrastructure/search_client.py`, `src/domain/permissions.py`, `src/infrastructure/pipeline/graph.py` |
-| Tool allow-list enforced | **Done** | `ToolPermissions.for_mode()` in `src/domain/permissions.py`; `ToolGateway` raises `PermissionError` on unauthorized calls |
-| Tool Testing — 6 scenarios, pass/fail table | **Done** | `scripts/test_tools.py`; `docs/evaluation/week4-tool-testing.md`; `evidence/evaluation/tool-testing-v1.0-20260930-234005.json` — 5/6 passed |
-| Week 4 Progress Report | **Done** | This document |
-
----
-
-## 2. Key engineering decisions and rationale
-
-**Two tools, not one.**
-The pipeline required two distinct retrieval capabilities: a controlled corpus
-search (`query_corpus`) for authoritative grounded evidence, and a live web
-search (`web_search`) for claims that the corpus cannot cover. Separating them
-into distinct tools with distinct permission flags means each can be authorized
-independently per retrieval mode.
-
-**Mode-derived authorization, not per-call configuration.**
-Rather than requiring the caller to declare which tools to allow on each
-request, authorization is derived deterministically from the `RetrievalMode`
-enum set at request time. The three modes (`corpus-only`, `ungrounded`,
-`grounded`) map to a `ToolPermissions` dataclass via a single lookup table in
-`src/domain/permissions.py`. The model cannot change the mode — it is set by
-the caller before the pipeline runs.
-
-**Defense in depth on tool authorization.**
-Authorization is enforced in two places: the graph builder
-(`build_pipeline_graph`) omits unauthorized tool nodes entirely, so they never
-exist in the compiled LangGraph; and `ToolGateway` re-checks permissions at
-call time and raises `PermissionError` if somehow called without authorization.
-Both layers are needed — the graph-level guard prevents the node from running;
-the gateway-level guard catches any future wiring mistakes.
-
-**Graceful degradation over hard failure for web search.**
-The `build_web_search_node` factory catches all non-permission transport
-exceptions and returns an empty `WebSearchResponse` rather than aborting the
-pipeline. A Tavily outage means the verdict is produced from corpus evidence
-alone, not a 500 error to the caller.
-
-**Tavily for web search.**
-Selected because it provides structured search results (title, URL, content,
-score, published date) in a single API call with an existing Python SDK. The
-`include_answer` parameter gives the verdict generator a pre-synthesised web
-summary in addition to raw results, reducing the evidence context length.
-
----
-
-## 3. Tool contracts summary
-
-### Tool 1 — query_corpus
-
-| Field | Value |
+| NAME | REGISTRATION NUMBER |
 |---|---|
-| Purpose | Semantic search over the TruthLens controlled corpus |
-| Input | `query: str`, `top_k: int = 5` |
-| Output | `list[dict]` — chunks with `title`, `source`, `text`, `score`, `metadata` |
-| Authorized in | `corpus-only`, `grounded` |
-| Denied in | `ungrounded` — raises `PermissionError` |
-| Side effects | None — read-only |
-| Failure | Empty query → `[]`; missing db → `[]`; wrong mode → `PermissionError` |
+| OGENRWOTH JIM FRANK | 23/U/16562/PS |
+| SABUNYO SAUL | 23/U/17172/PS |
+| MUKYALA DORCUS NANDY | 23/U/11911/EVE |
 
-### Tool 2 — web_search
+---
 
-| Field | Value |
+## 1. Work Completed Against Week 4 Objectives
+
+Week 4 focused on moving TruthLens beyond answer generation by giving the system explicit, safe,
+permission-controlled capabilities. The team defined a tool layer, implemented it through the
+orchestration layer, added the system's first side-effecting action behind a human approval gate,
+and tested the whole tool surface against failure and authorization conditions.
+
+**Tool catalogue and schemas.** Three tools are now defined, documented and implemented, each with
+a written contract covering purpose, input schema, output schema, authorization and failure
+behaviour. The catalogue is published at `docs/tools/tool-catalogue.md`.
+
+| Tool | Category | Side effect | Authorization |
+|---|---|---|---|
+| `search_web` | Retrieval — open web | None (read-only) | `web_search` permission, denied in corpus-only mode |
+| `query_corpus` | Retrieval — controlled corpus | None (read-only) | `corpus_search` permission, denied in ungrounded mode |
+| `store_document` | Persistence | **Writes to database** | Retrieval-mode permission **plus** explicit human approval |
+
+This satisfies the brief's requirement for at least two tools, and exceeds it: three are
+delivered, and one performs a low-risk side effect, which the brief asked for specifically.
+
+**Tool calling through the orchestration layer.** Tools are dispatched from pipeline nodes inside
+the compiled LangGraph workflow, not called ad hoc. Which tools exist is decided by the
+investigation's retrieval mode, and a tool that a mode does not permit is never registered in the
+graph at all. The tool gateway independently re-checks permission at the moment of every call, so
+a wiring mistake still cannot reach a restricted source.
+
+**The first side-effecting action, behind human approval.** `store_document` persists a completed
+investigation to durable storage. Because it is the only tool in the system that changes anything,
+it is the only one behind an approval gate. A confirmable question framework was built to support
+it: the graph suspends at the gate, presents the question, records the answer, and resumes — so
+the workflow remains testable and an unanswered prompt is a representable state rather than an
+accident of terminal input.
+
+**Failure and authorization test evidence.** A test plan and a results record were produced for
+the whole tool surface, written against static fixtures with no network, no live API key and no
+real corpus, and all run against one worked claim.
+
+| Category | Cases | Result |
+|---|---|---|
+| Normal invocation | 8 | 8/8 |
+| Missing / invalid parameters | 7 | 7/7 |
+| Unauthorized requests | 7 | 7/7 |
+| Unavailable service | 6 | 6/6 |
+| Unexpected tool response | 11 | 11/11 (3 pin real defects) |
+| Human approval flow | 17 | 17/17 |
+| Worked-claim cross-checks | 3 | 3/3 |
+| **Total tool-related** | **59** | **59 passed, 0 failed** |
+
+The full project unit suite stands at **120 tests, all passing**. Three cases pass *because* they
+pin a confirmed defect and are expected to turn red once the mapper is hardened.
+
+**Delivery timing — recorded openly.** As with Week 3, the body of this work was executed later
+than the 14-day window it was planned into. ClickUp tasks were tracked against Week 4, but the
+commits for the approval framework, the approval gate, the CLI wiring and the failure-mode tests
+land on 29–30 September. The deliverables are complete; the schedule has slipped. The group is
+recording this rather than restating the dates, because the commit history is submitted evidence
+and the discrepancy is discoverable from it.
+
+**Updated architecture diagram — not complete.** The system context diagram and the initial
+architecture document both predate the tool layer and the approval gate, and neither has been
+revised to show the three tools, the permission gate, the approval gate or the suspend/resume
+path. The updated architecture diagram is **outstanding** and is the first item of the Week 5
+plan. Where possible it will be produced as the agent architecture diagram, so that one artefact
+discharges both obligations rather than being drawn twice.
+
+| Brief deliverable | Status |
 |---|---|
-| Purpose | Live open-web search via Tavily API |
-| Input | `query: str`, `search_depth: str = "advanced"`, `max_results: int = 5`, `include_answer = "basic"` |
-| Output | `WebSearchResponse` — `answer`, `results[]` with title/url/content/score |
-| Authorized in | `ungrounded`, `grounded` |
-| Denied in | `corpus-only` — raises `PermissionError` |
-| Side effects | Outbound HTTPS request to `api.tavily.com` (read-only) |
-| Failure | Empty query → `ValueError`; transport error → empty response, pipeline continues; wrong mode → `PermissionError` |
+| Tool catalogue and tool/API schemas | Complete |
+| Working demonstration of at least two tools | Complete (three tools) |
+| Failure / authorization test evidence | Complete (59 tool-related cases) |
+| Updated architecture diagram | **Outstanding** |
+| Week 4 progress report | Complete (this document) |
 
-Full contracts including field-level schemas: `docs/tool-catalogue.md`.
+## 2. Key Engineering Decisions and Rationale
 
----
+**Authorization and consent are separate axes, and the design keeps them separate.** Retrieval
+mode decides what the agent is *allowed* to do; the approval gate decides whether a human
+*agrees* to a particular action. Neither can substitute for the other. The store-and-document
+tool is not a retrieval permission, and a test asserts that it is absent from the retrieval
+permission structure entirely. Conflating the two is the most common way tool systems leak, so
+the group separated them explicitly rather than adding a second boolean to one struct.
 
-## 4. Tool test results
+**Two independent controls, not one.** Unauthorized tools are excluded when the graph is built
+*and* refused at call time by the gateway. Either alone would be sufficient; together they mean a
+mistake in wiring fails safe. This is why the authorization tests assert on the provider's call
+count rather than only on the raised error — they prove the request was blocked *before* it left
+the system, not caught afterwards.
 
-**5/6 passed.** Runner: `scripts/test_tools.py`.
+**Authority fails closed; availability fails open.** A permission denial is always respected and
+never swallowed. A provider outage is absorbed, and the run degrades to the evidence it can still
+gather rather than collapsing. Trading authority for availability would be the wrong trade; losing
+the whole investigation to a slow search service would be an equally wrong one.
 
-| ID | Test | Result |
-|---|---|---|
-| T01 | Corpus search — happy path | **PASS** — 3 chunks, top score 0.847 |
-| T02 | Web search — happy path | **FAIL** — Windows SSL cert issue on dev machine |
-| T03 | Empty / missing query parameter | **PASS** — corpus returns `[]`; web raises `ValueError` |
-| T04 | Unauthorized tool call (wrong mode) | **PASS** — `PermissionError` raised correctly |
-| T05 | Unavailable service (MockSearchClient) | **PASS** — empty response, no crash |
-| T06 | Corpus unavailable (missing index file) | **PASS** — returns `[]` gracefully |
+**The approval gate defaults to refusing when nobody answered.** Question defaults are permissive
+so that an unattended run is never blocked by a permission gate — but that permissive default is
+applied *only* when there was no human available to ask. A prompt that was asked and never
+answered resolves to a refusal. A team member found and fixed this during the week: the original
+implementation would treat an unanswered prompt as consent, so a typo or a closed terminal could
+approve a database write. The gate now distinguishes *nobody was there* from *somebody did not
+answer*, and the fix is covered by tests that invert the default to prove the behaviour actually
+flips.
 
-T02 failure is a **Windows SSL certificate store issue on this development
-machine**, not a code or auth defect. The Tavily API key is valid and the
-endpoint is reachable — confirmed by a direct `requests.post(..., verify=False)`
-call which returned `HTTP 200` with 2 results. Web search has also been
-confirmed working end-to-end in prior pipeline runs (see
-`evidence/evaluation/rag-pipeline-v1.0-20260924-131926.json`, grounded-mode
-cases returning 10 web results each).
+**Refusal and failure are outcomes, not exceptions.** A declined write returns the verdict with a
+recorded status of declined. A storage failure records a status of failed and still returns the
+verdict. Neither discards completed analysis, because throwing away a finished investigation
+because a side effect did not land would punish the user for a system problem.
 
----
+**The worked claim was chosen to be unanswerable from our own corpus.** The evaluation runs
+against a claim about a living person's age, which Ugandan legislation cannot settle. An empty
+corpus result is therefore the *correct* answer, and a run in corpus-only mode should refuse to
+search rather than guess. This makes the permission matrix decide whether the claim is answerable
+at all, which is a sharper demonstration of authorization than asserting that a tool is
+unavailable.
 
-## 5. Failures / challenges and response
+**Tests are hermetic by construction.** Every fixture is a stub standing in for one port, so the
+suite needs no network, no credentials and no live corpus, and returns identical results on any
+machine. That determinism is what makes the three defect-pinning tests trustworthy.
 
-**F1 — Windows SSL certificate verification failure (T02)**
-`TavilySearchClient` uses the Python `requests`/`httpx` stack, which relies on
-the Windows certificate store. An intermediate CA certificate is missing on the
-development machine, causing `SSLCertVerificationError`.
-*Response:* documented as a dev-environment issue; confirmed the API works
-correctly; fix is to install the missing CA (`pip install certifi` or
-Windows Update). Not blocking production.
+## 3. Failures / Challenges and Current Response
 
-**F2 — `web_search` transport failures are silently swallowed**
-The `build_web_search_node` factory catches all non-permission exceptions.
-This is correct for graceful degradation, but it means SSL or timeout errors
-in production would not surface in logs.
-*Response:* identified as a logging gap; a structured log call should be added
-to the exception handler in a future sprint. Low risk for now as the verdict
-generator will produce `unverified` if no evidence is returned, which is the
-correct safe fallback.
+**Failure 1 — An unanswered approval prompt was treated as consent (found and fixed this week).**
+The approval gate applied its permissive default to any prompt that did not return a clear
+answer. In practice this meant a mistyped response or a closed terminal could approve a database
+write. *Root cause:* the gate could not distinguish an absent human from an uncooperative one.
+*Response:* implemented the distinction — a prompt that was issued and not answered now refuses,
+while a genuinely unattended non-interactive run still proceeds and is flagged as
+auto-approved. Seventeen approval tests now cover approval, refusal, retry exhaustion, end of
+input, questioner failure and the disabled-gate path, including an approved write verified through
+to a real database file.
 
-**F3 — Duplicate paths in embeddings.db from previous indexing run**
-TL-005 and TL-006 were indexed under both `education/` and
-`processed/education/` paths, wasting retrieval slots with duplicate chunks.
-*Response:* documented in the Week 3 evaluation; the indexer's hash-based
-deduplication should prevent this if both paths resolve to the same file, but
-the prior run predated that fix. Will be resolved when the corpus is
-re-indexed in Week 5.
+**Failure 2 — Three real defects in the web-search response mapper (found, pinned, not yet fixed).**
+Testing surfaced three unguarded type assumptions when a provider returns an unexpected shape: a
+non-numeric relevance score raises, a non-dictionary entry in the results list raises, and a
+non-numeric response time raises. All three are pinned by tests that currently pass because they
+assert the failure. *Root cause:* the mapper trusts the provider's field types at the boundary
+rather than validating them.
 
----
+**Failure 3 — The consequential one: silent evidence loss.** The web-search node catches all
+errors and substitutes an empty result, which protects the run from a provider outage. The side
+effect is that the mapper defects above are also absorbed. An end-to-end run therefore *succeeds*
+while silently losing every piece of web evidence. A grounded verdict could rest on corpus
+evidence alone with nothing in the output indicating the web half had vanished. This was found by
+a test, not by inspection. *Response:* the three defects are recorded as the highest-priority open
+items with fix locations identified. The fix belongs in the response mapper, not the node — a
+guarded numeric parse and a type check that skips malformed entries — so that the node's
+catch-all remains an outer backstop rather than the primary defence. Once fixed, the three pinning
+tests are to be rewritten to assert clean degradation.
 
-## 6. Evidence links
+**Failure 4 — An unreadable storage outcome for API callers (contract gap).** The workflow returns
+only the completed investigation, so a declined or failed save is visible in graph state but not to
+an HTTP client. *Response:* recorded as an open item. The correct fix is to widen the workflow
+return contract, which is a deliberate change rather than a quick patch.
 
-**GitHub (https://github.com/frankogenrwoth/truthlens):**
-- `0cfe353` — Add retrieval modes with authorized corpus/web tool access
-  (`tool_gateway.py`, `permissions.py`, `search_client.py`, updated pipeline nodes)
-- `872d096` — Add interface and infrastructure to interact with the open web via Tavily
-- `d327127` — feat(eval): Week 3 RAG evaluation (includes evaluation runner used for tool testing)
+**Challenge — Test infrastructure did not match its documentation.** The test suite is not an
+importable package, so the documented discovery command fails, and the test README advertises
+directories and commands that do not exist. *Response:* the working invocation is recorded in the
+results document. The package and README corrections are open.
 
-**New files this week:**
-- `docs/tool-catalogue.md` — Tool Catalogue (Task 15.7)
-- `scripts/test_tools.py` — Tool test runner (Task 17)
-- `docs/evaluation/week4-tool-testing.md` — Test results table (Task 17.7)
-- `evidence/evaluation/tool-testing-v1.0-20260930-234005.json` — Raw test evidence
+**Challenge — Tool selection is fixed per mode, not chosen by the model.** The model currently
+decides what to say, not which tool to invoke. This was a conscious decision for Week 4: it keeps
+every invocation auditable and every authorization check trivially provable. *Response:* deferred
+by design to Week 5, where bounded tool selection becomes part of the agent's task contract
+rather than an unexamined capability.
 
-**ClickUp:** Week 4 tasks — Tool Design, Tool Implementation, Tool Testing,
-Week 4 Report — all completed.
+## 4. Individual Contribution Summary
 
----
+| Team Member | Week 4 Task Owned | Output / Contribution | Evidence |
+|---|---|---|---|
+| **Ogenrwoth Jim Frank** | Tool gateway and permission enforcement; approval gate and suspend/resume question framework; CLI, config and dependency-injection wiring; `store_document` tool; tool catalogue; failure-mode test plan and 59-case results | `ToolGateway`, `ToolPermissions`, interruptible question framework, approval-gated persistence node, tool catalogue, test plan and results | `0cfe353`, `349cbe6`, `122ea32`, `2b94546`, `ae4226b`, `befdf06`, `cd4dd59`, `8a9b666` |
+| **Sabunyo Saul** | *To be completed by member* | *To be completed by member* | *To be completed by member* |
+| **Mukyala Dorcus Nandy** | *To be completed by member* | *To be completed by member* | *To be completed by member* |
 
-## 7. Individual contribution summary
+> **Note on individual accountability.** Every Week 4 commit in the repository is currently
+> attributed to one member. The brief requires that every member own identifiable tasks each week
+> and be able to explain the work they submit, so the two rows above must be completed with each
+> member's actual contribution before submission. The entries should reflect real work — including
+> review, testing, documentation, evidence and ClickUp maintenance that may not generate commits —
+> and must not be filled in to satisfy the form.
 
-| Member | Task owned | Evidence |
-|---|---|---|
-| **Frank** (AI Engineering Lead) | Tool design decisions; `ToolPermissions`, `AgentExecutionContext`, `ToolGateway` implementation; pipeline graph wiring by mode | `0cfe353`, `872d096` |
-| **Saul** (Application/Integration Lead) | `TavilySearchClient`, `MockSearchClient`; `build_web_search_node`; `build_retrieve_evidence_node` updated for gateway pattern | `0cfe353` |
-| **Dorcus** (QA/Security Lead) | Tool Catalogue document; tool test runner; test results table; Week 4 progress report | `docs/tool-catalogue.md`, `scripts/test_tools.py`, `docs/evaluation/week4-tool-testing.md` |
+## 5. Repository and ClickUp Evidence
 
----
+| Evidence Item | Link / Reference |
+|---|---|
+| GitHub repository | https://github.com/frankogenrwoth/truthlens |
+| ClickUp project board | https://sharing.clickup.com/1200440000000617/t/h/123tcvwd54x/KSAFYP6K05ZVD5U |
+| Tool catalogue and schemas | `docs/tools/tool-catalogue.md` |
+| `store_document` tool and approval gate | documented in commit `ae4226b`; `src/infrastructure/pipeline/nodes.py`, `src/infrastructure/tool_gateway.py`, `src/domain/permissions.py` |
+| Test plan | `docs/testing/tool-test-plan.md` |
+| Test results | `docs/testing/tool-test-results.md` |
+| Tests | `tests/unit/test_tool_invocation.py` (42), `tests/unit/test_store_document_approval.py` (17), `tests/unit/test_user_interaction.py` (31), `tests/unit/test_investigation_store.py` (11) |
+| Full unit suite | 120 tests, all passing, hermetic (no network, no live key) |
+| Key commits (29–30 Sep) | `0cfe353` retrieval modes and tool access · `349cbe6` interruptible question framework · `122ea32` approval-gated persistence · `2b94546` config, DI and CLI wiring · `ae4226b` tool and gate documentation · `befdf06` unanswered-prompt refusal fix · `cd4dd59` tool failure-mode tests · `8a9b666` test plan and results |
 
-## 8. Plan for Week 5 (Agent Architecture and Bounded Autonomy)
+## 6. Plan for Week 5
 
-- **Frank:** design the agent loop (Sense → Plan → Act → Observe → Stop);
-  define maximum iterations and stop conditions; write Agent Task Contract.
-- **Saul:** implement the agent loop wired to tools; implement iteration limits
-  and human hand-off conditions.
-- **Dorcus:** run 3 agent execution traces (successful workflow ×2,
-  failure/recovery ×1); save to `evidence/traces/`; document what each trace
-  shows; add SSL cert fix to dev environment.
+The Week 5 plan follows the project brief's progression from tools to a bounded agent.
+
+- **All:** produce the outstanding architecture diagram as the **agent architecture diagram**,
+  showing the three tools, the permission gate, the approval gate, the suspend/resume path and
+  the planned sense/plan/act/observe/stop loop — closing the Week 4 deliverable and the Week 5
+  deliverable together.
+- **Frank:** implement one goal-directed multi-step workflow that chooses among the approved
+  tools, with maximum iterations, stop conditions and human hand-off defined in a written **agent
+  task contract**; wire the existing iteration-limit and step-trace scaffolding into enforced
+  behaviour rather than configuration that is declared but unread.
+- **All:** capture at least three execution traces, including one genuine failure or recovery
+  case, and persist traces to the evidence directory so they are reviewable artefacts.
+- **All:** fix the three pinned response-mapper defects and re-run the 59-case tool suite, so the
+  defect-pinning tests can be rewritten to assert clean degradation.
+- **All:** correct the test package structure and README so the documented test command runs.
+- **All:** close the two remaining test-infrastructure items and the storage-contract gap if
+  capacity allows, since both were identified this week and would otherwise carry forward.

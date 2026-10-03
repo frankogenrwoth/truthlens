@@ -8,7 +8,8 @@ composition function.
 
 Pipeline shape (linear):
 
-    analyze_claim -> retrieve_evidence -> web_search -> draft_verdict -> finalize
+    analyze_claim -> retrieve_evidence -> web_search -> draft_verdict
+                  -> finalize -> store_document
 """
 
 from __future__ import annotations
@@ -21,7 +22,13 @@ from typing import Any, Callable, TypedDict
 
 from pydantic import BaseModel, Field
 
-from src.application.interfaces import LLMPort, Message, PromptStore
+from src.application.interfaces import (
+    InvestigationStore,
+    LLMPort,
+    Message,
+    PromptStore,
+    UserInteractionPort,
+)
 from src.domain.models import (
     Claim,
     ClaimAnalysis,
@@ -35,11 +42,14 @@ from src.domain.models import (
     WebSearchResponse,
 )
 from src.domain.permissions import AgentExecutionContext
+from src.infrastructure.approval import ApprovalResult, require_approval
 from src.infrastructure.tool_gateway import ToolGateway
 
 
 PROMPT_CLAIM_ANALYZER = "claim_analyzer"
 PROMPT_VERDICT_GENERATOR = "verdict_generator"
+
+TOOL_STORE_DOCUMENT = "store_document"
 
 NodeCallable = Callable[[dict[str, Any]], dict[str, Any]]
 EvidenceDocumentList = list[EvidenceDocument]
@@ -57,6 +67,9 @@ class InvestigationState(TypedDict, total=False):
     investigation: Investigation | None
     steps: int
     trace: list[dict[str, Any]]
+    store_status: str | None
+    store_record_id: str | None
+    store_auto_approved: bool
 
 
 class ClaimAnalysisModel(BaseModel):
@@ -269,6 +282,62 @@ def build_finalize_node() -> NodeCallable:
     return finalize
 
 
+def build_store_document_node(
+    interaction: UserInteractionPort,
+    store: InvestigationStore,
+    *,
+    approval_enabled: bool = True,
+) -> NodeCallable:
+    """Node 6 — persist the finished investigation (`store_document`).
+
+    The pipeline's only side-effecting step: it writes the completed
+    `Investigation` to durable storage, so it runs behind a human approval
+    gate (`require_approval`). When `approval_enabled` is false the gate is
+    skipped entirely and the write proceeds — authorization for the tool
+    still comes from `ToolPermissions`, this only controls consent.
+
+    Refusal is not an error: a declined or non-answerable gate records
+    `store_status="declined"` and the run continues, so the operator still
+    gets their verdict in the output. Storage failures are likewise
+    swallowed and recorded rather than discarding a completed analysis.
+    """
+
+    def store_document(state: dict[str, Any]) -> dict[str, Any]:
+        investigation = state.get("investigation")
+        base: dict[str, Any] = {
+            "steps": state.get("steps", 0) + 1,
+            "store_record_id": None,
+            "trace": _trace(state, "store_document"),
+        }
+        if investigation is None:
+            return {**base, "store_status": "skipped"}
+
+        if approval_enabled:
+            approval = require_approval(
+                interaction,
+                tool=TOOL_STORE_DOCUMENT,
+                prompt=(
+                    "Allow this agent to save the finished investigation "
+                    "to the local database?"
+                ),
+                detail=_store_detail(investigation),
+            )
+        else:
+            approval = ApprovalResult.granted("approve_store_document", auto=True)
+
+        base["store_auto_approved"] = approval.auto
+        if not approval.approved:
+            return {**base, "store_status": "declined"}
+
+        try:
+            record_id = store.save(investigation)
+        except Exception:  # noqa: BLE001 — a failed write must not lose the verdict
+            return {**base, "store_status": "failed"}
+        return {**base, "store_status": "stored", "store_record_id": record_id}
+
+    return store_document
+
+
 def _try_structured_analysis(llm: LLMPort, messages: list[Message]) -> ClaimAnalysis:
     try:
         model = llm.complete_structured(messages, ClaimAnalysisModel)
@@ -350,3 +419,13 @@ def _execution_context(state: dict[str, Any]) -> AgentExecutionContext:
 
 def _trace(state: dict[str, Any], node: str) -> list[dict[str, Any]]:
     return [*state.get("trace", []), {"node": node}]
+
+
+def _store_detail(investigation: Investigation) -> str:
+    """One-line summary of what a save would write, shown with the prompt."""
+    verdict = investigation.verdict
+    category = verdict.category.value if verdict is not None else "no verdict"
+    return (
+        f'record "{investigation.claim.text[:80]}" '
+        f"({investigation.mode.value} mode, {category})"
+    )
