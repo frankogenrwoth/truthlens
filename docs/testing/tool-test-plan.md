@@ -3,6 +3,32 @@
 Failure-mode tests for the tools the agent can call, written against static
 fixtures (no network, no live Tavily, no real corpus).
 
+> **Partly superseded, 2026-10-03.** This plan was written against the fixed
+> one-claim pipeline. Rows that name `web_search`, `retrieve_evidence` or
+> `draft_verdict` as the thing under test no longer describe anything that
+> exists: retrieval is now the agent calling `query_corpus` / `query_web`
+> from inside its own loop. Their *properties* still hold and are still
+> asserted — one layer down. Use this table to work out which property a row
+> cared about, then read the assertion in the file named below.
+>
+> | Superseded rows | Property they cared about | Asserted today in |
+> |---|---|---|
+> | 1.3, 1.4 | web hits join the evidence, tagged by provenance | `test_pipeline_nodes.py` (evidence accumulation, `source == "web_search"`) |
+> | 1.5 | the search answer is not lost before the verdict | `test_agent_tools.py` — the answer is in the payload the model reads |
+> | 1.7 | nodes return a delta onto a reduced channel | `test_pipeline_graph.py` — step count and trace across the fan-out |
+> | 2.4 | a missing key is loud, not silent | n/a — the loop has no `state["claim"]`; each claim arrives per-task via `Send` |
+> | 2.5 | an empty corpus is a valid answer | `test_pipeline_nodes.py` — `test_a_real_empty_search_is_logged_as_a_success` |
+> | 2.6, 4.5 | no evidence yields `UNVERIFIED`, never an invented verdict | `test_pipeline_nodes.py` — the degradation cases |
+> | 3.4 | a denial is not a transport failure | `test_agent_tools.py` — `test_a_denied_tool_raises_from_the_gateway` |
+> | 3.5 | a denied tool is never even offered | `test_agent_tools.py` — the spec-selection cases, plus `test_the_model_is_never_offered_a_denied_tool` |
+> | 4.1–4.3 | one provider fault does not end the run | `test_agent_tools.py` — the handler containment cases |
+> | 5.8 | a fault raised inside the mapper is contained too | `test_agent_tools.py` — `test_a_malformed_provider_payload_is_contained_too` |
+>
+> Rows 1.1, 1.2, 1.6, 2.1–2.3, 2.7, 3.1–3.3, 3.6–3.7, 4.4, 4.6 and all of categories 5
+> (apart from 5.8) and 6 are unchanged and still live in `test_tool_invocation.py`
+> and `test_store_document_approval.py`. The Tavily mapper defects D1–D3 are
+> untouched and remain pinned by the `test_GAP_*` cases.
+
 All rows use one worked claim so the expectations stay concrete and comparable:
 
 > **`Museveni is currently well over the 90 years of age mark`**
