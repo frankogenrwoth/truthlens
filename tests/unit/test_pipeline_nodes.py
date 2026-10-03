@@ -95,6 +95,53 @@ class _BrokenLLM(MockLLMClient):
         raise RuntimeError("provider unreachable")
 
 
+class _ConversationCheckingLLM(MockLLMClient):
+    """Rejects a conversation that breaks the tool-calling protocol.
+
+    A scripted mock will happily accept any message order, so the bug this
+    exists to catch was invisible offline: the loop appended each `tool`
+    result *before* the assistant turn whose `tool_calls` it answered, and
+    every test still passed. Gemini's OpenAI-compatible endpoint does not
+    accept it — it drops the orphaned results and answers 400 "Requests
+    ending with a model turn are not supported" — which turned every live
+    run into `stop_reason="model_error"` with no confidence anywhere.
+
+    So this double asserts the protocol on every turn, the way a provider
+    would, and records the transcript for inspection.
+    """
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.transcript: list[list[AgentMessage]] = []
+
+    def complete_with_tools(self, messages: Any, **kwargs: Any) -> ModelTurn:
+        self.transcript.append(list(messages))
+        pending: list[str] = []
+        for message in messages:
+            if message.role == "assistant":
+                if pending:
+                    raise AssertionError(
+                        "assistant turn arrived before its tool results "
+                        f"were answered: {pending}"
+                    )
+                pending = [call.id for call in (message.tool_calls or [])]
+            elif message.role == "tool":
+                if not pending:
+                    raise AssertionError(
+                        f"orphaned tool result {message.tool_call_id!r}: "
+                        "no assistant turn requested it"
+                    )
+                if message.tool_call_id not in pending:
+                    raise AssertionError(
+                        f"tool result {message.tool_call_id!r} answers no "
+                        f"pending call {pending}"
+                    )
+                pending.remove(message.tool_call_id)
+        if pending:
+            raise AssertionError(f"unanswered tool calls: {pending}")
+        return super().complete_with_tools(messages, **kwargs)
+
+
 def _gateway(corpus: Any = None, search: Any = None) -> ToolGateway:
     return ToolGateway(
         search=search if search is not None else _StubSearch(),
@@ -155,6 +202,92 @@ def _run(
     )
     out = node(_state(mode=mode, **state))
     return out["claim_verdicts"][0]
+
+
+# --- the tool-calling protocol -------------------------------------------
+
+
+class ToolProtocolTest(unittest.TestCase):
+    """The conversation the loop builds, checked the way a provider checks it.
+
+    A mock accepts any message order, so the ordering bug these tests pin
+    passed all 326 offline tests and only showed up against live Gemini.
+    """
+
+    def _run_checked(self, script: list[Any], **kwargs: Any) -> Any:
+        client = _ConversationCheckingLLM(model="mock", script=script)
+        # An AssertionError from the double is a real failure, not a fault to
+        # swallow, so it must not be absorbed by the loop's fail-open catch.
+        node = build_analyze_claim_node(
+            client,
+            PROMPTS,
+            _gateway(corpus=kwargs.pop("corpus", None), search=kwargs.pop("search", None)),
+            budget=kwargs.pop("budget", None) or AgentBudget(),
+            critic=kwargs.pop("critic", None),
+            allowed_tools=kwargs.pop("allowed_tools", None),
+        )
+        out = node(_state(mode=kwargs.pop("mode", RetrievalMode.GROUNDED), **kwargs))
+        return out["claim_verdicts"][0], client.transcript
+
+    def test_a_tool_call_is_answered_after_the_turn_that_asked_for_it(self) -> None:
+        claim_verdict, transcript = self._run_checked([
+            ModelTurn(tool_calls=[_call("query_web", "age", "call-1")]),
+            ModelTurn(content=ANSWER),
+        ])
+        self.assertEqual(claim_verdict.stop_reason, "final_answer")
+        second_turn = transcript[1]
+        roles = [message.role for message in second_turn]
+        # assistant(tool_calls) must precede the tool result it answers.
+        self.assertEqual(roles[-2:], ["assistant", "tool"])
+        self.assertEqual(second_turn[-2].tool_calls[0].id, "call-1")
+        self.assertEqual(second_turn[-1].tool_call_id, "call-1")
+
+    def test_every_tool_call_gets_exactly_one_result(self) -> None:
+        _, transcript = self._run_checked([
+            ModelTurn(tool_calls=[
+                _call("query_web", "a", "call-1"),
+                _call("query_corpus", "b", "call-2"),
+            ]),
+            ModelTurn(content=ANSWER),
+        ])
+        final = transcript[-1]
+        answered = [
+            message.tool_call_id for message in final if message.role == "tool"
+        ]
+        self.assertEqual(sorted(answered), ["call-1", "call-2"])
+
+    def test_a_refused_tool_is_still_answered(self) -> None:
+        # Skipping the reply leaves the call dangling in the assistant turn,
+        # which is the same malformed conversation as getting the order wrong.
+        _, transcript = self._run_checked([
+            ModelTurn(tool_calls=[_call("query_web", "a", "call-1")]),
+            ModelTurn(content=ANSWER),
+        ], mode=RetrievalMode.CORPUS_ONLY)
+        final = transcript[-1]
+        refused = [m for m in final if m.role == "tool"]
+        self.assertEqual(len(refused), 1)
+        self.assertIn("not available", str(refused[0].content))
+
+    def test_a_budget_exhausted_call_is_still_answered(self) -> None:
+        _, transcript = self._run_checked([
+            ModelTurn(tool_calls=[_call("query_web", "a", "call-1")]),
+            ModelTurn(tool_calls=[_call("query_web", "b", "call-2")]),
+        ], budget=AgentBudget(max_tool_calls=1, no_progress_patience=5))
+        final = transcript[-1]
+        answered = {
+            message.tool_call_id for message in final if message.role == "tool"
+        }
+        self.assertIn("call-2", answered)
+
+    def test_the_conversation_never_ends_on_a_model_turn(self) -> None:
+        # The literal condition Gemini rejected: a trailing assistant message
+        # with its tool calls still pending.
+        _, transcript = self._run_checked([
+            ModelTurn(tool_calls=[_call("query_web", "a", "call-1")]),
+            ModelTurn(content=ANSWER),
+        ])
+        for turn in transcript:
+            self.assertNotEqual(turn[-1].role, "assistant")
 
 
 # --- text_evidence -------------------------------------------------------
