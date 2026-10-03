@@ -16,7 +16,7 @@ from dependency_injector import containers, providers
 from src.adapters.langchain_text_adapter import LangChainTextAdapter
 from src.application.usecases.analyze_claim_usecase import AnalyzeClaimUseCase
 from src.application.usecases.index_corpus_usecase import IndexCorpusUseCase
-from src.config import ROOT_DIR, Settings
+from src.config import ROOT_DIR, AgentBudget, Settings
 from src.infrastructure.chunking import MarkdownChunker
 from src.infrastructure.corpus import VectorCorpusRetriever
 from src.infrastructure.corpus_reader import CorpusDirReader
@@ -30,6 +30,7 @@ from src.infrastructure.llm_client import (
     MockLLMClient,
 )
 from src.infrastructure.persistence import SqliteEmbeddingStore
+from src.infrastructure.pipeline.agent_tools import Critic
 from src.infrastructure.prompt_loader import PromptLoader
 from src.infrastructure.prompter import InteractiveMetadataPrompter
 from src.infrastructure.search_client import MockSearchClient, TavilySearchClient
@@ -129,6 +130,16 @@ class Container(containers.DeclarativeContainer):
     # this with the console implementation for CLI runs.
     user_interaction = providers.Singleton(NonInteractiveUserInteraction)
 
+    # --- Agent loop, per claim ---
+    # One budget for the whole run: it bounds each claim's loop, the number
+    # of claims extracted, the input size and the graph's own recursion
+    # limit, so the graph cannot outrun the node-level stops.
+    agent_budget = providers.Singleton(AgentBudget.from_settings, settings)
+
+    # The critic is backed by the same LLM as the agent: it is a tool the
+    # agent calls, not a separate service.
+    critic = providers.Singleton(Critic, llm=llm, prompts=prompt_loader)
+
     # --- Claim-verification workflow (LangGraph pipeline) ---
     langchain_text_adapter = providers.Singleton(
         LangChainTextAdapter,
@@ -138,6 +149,9 @@ class Container(containers.DeclarativeContainer):
         interaction=user_interaction,
         store=store,
         approval_enabled=settings.provided.tool_approval_required,
+        budget=agent_budget,
+        critic=critic,
+        allowed_tools=settings.provided.allowed_tools,
     )
 
     # --- Use cases ---
