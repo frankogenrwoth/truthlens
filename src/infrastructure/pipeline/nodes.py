@@ -77,6 +77,7 @@ from src.infrastructure.pipeline.agent_tools import (
     build_tool_handlers,
     build_tool_specs,
     tool_error,
+    tool_error_message,
 )
 from src.infrastructure.tool_gateway import ToolGateway
 
@@ -314,6 +315,11 @@ def build_analyze_claim_node(
     investigation. A `PermissionError` is the one exception that
     propagates: it means a tool was dispatched outside its mode.
 
+    A tool the model was not offered, or one whose own provider failed,
+    comes back as a readable refusal that the model can react to, and is
+    recorded as `ok=False` with the reason in `tool_calls` — a timed-out
+    search must not be readable as a successful one that found nothing.
+
     Whichever stop fires, if the loop ended *without* an answer the model
     is asked once more to produce one from the evidence gathered so far.
     Running out of budget mid-conversation should yield a shallow verdict,
@@ -363,8 +369,33 @@ def build_analyze_claim_node(
                 break
 
             new_evidence = 0
-            executed = 0
+            searched = 0
             for call in turn.tool_calls:
+                # Availability is checked *before* the budgets. A call that
+                # was never permitted never reached a provider, so it must
+                # not spend the run's search budget — otherwise a model that
+                # keeps asking for a denied tool in a restricted mode would
+                # exhaust `max_tool_calls` on calls that did nothing, and
+                # `no_progress` would fire on a turn where no search ran.
+                if call.name not in allowed_names or call.name not in handlers:
+                    # Usually the model's mistake, sometimes a mode that
+                    # forbids it. Either way the reason goes in the trace,
+                    # so the run can be explained without re-reading state.
+                    refusal = (
+                        f"{call.name} is not available in "
+                        f"{context.mode.value!r} mode."
+                    )
+                    call_log.append(_call_entry(call, ok=False, error=refusal))
+                    messages.append(
+                        AgentMessage(
+                            role="tool",
+                            content=tool_error(refusal),
+                            tool_call_id=call.id,
+                            name=call.name,
+                        )
+                    )
+                    continue
+
                 if total_calls >= budget.max_tool_calls:
                     call_log.append(
                         _call_entry(call, ok=False, error="tool call budget exhausted")
@@ -392,20 +423,18 @@ def build_analyze_claim_node(
                 total_calls += 1
                 if call.name == TOOL_QUERY_CORPUS:
                     corpus_calls += 1
+                    searched += 1
                 elif call.name == TOOL_QUERY_WEB:
                     web_calls += 1
+                    searched += 1
 
-                if call.name not in allowed_names or call.name not in handlers:
-                    payload = tool_error(
-                        f"{call.name} is not available in "
-                        f"{context.mode.value!r} mode."
-                    )
-                    call_log.append(_call_entry(call, ok=False, error="not available"))
+                # A PermissionError from inside a permitted handler is a
+                # wiring bug and deliberately not caught here.
+                payload = handlers[call.name](call.arguments)
+                fault = tool_error_message(payload)
+                if fault:
+                    call_log.append(_call_entry(call, ok=False, error=fault))
                 else:
-                    # A PermissionError from inside a permitted handler is a
-                    # wiring bug and deliberately not caught here.
-                    payload = handlers[call.name](call.arguments)
-                    executed += 1
                     gathered = _evidence_from_payload(call.name, payload)
                     added = [item for item in gathered if _key(item) not in seen]
                     seen.update(_key(item) for item in added)
@@ -435,13 +464,15 @@ def build_analyze_claim_node(
                 break
 
             # "No progress" means a search ran and found nothing new — the
-            # signal that further searching is not converging. A turn where
-            # *no* tool ran (every call refused, or over budget) does not
-            # count against it: the model asked for the wrong thing, and it
-            # still has iteration budget to correct itself. Without that
-            # distinction a mode-restricted run would end on the model's
-            # first mistake.
-            if executed and new_evidence == 0:
+            # signal that further searching is not converging. Two things do
+            # not count against it: a turn where no tool ran (every call
+            # refused or over budget, so the model asked for the wrong thing
+            # and still has budget to correct itself), and a turn spent
+            # *thinking* rather than searching. The critic is a reasoning
+            # tool and yields no evidence by design, so counting it would
+            # let one consultation end the run and deny the model the second
+            # opinion it asked for.
+            if searched and new_evidence == 0:
                 stalled += 1
             else:
                 stalled = 0
@@ -808,8 +839,17 @@ def _normalize_text(raw: str) -> str:
 def _claims_from_text(
     llm: LLMPort, prompt: str, messages: list[Message]
 ) -> list[SubClaimModel]:
-    """Last-resort parse of a plain-text extraction response."""
-    text = llm.complete_text(messages)
+    """Last-resort parse of a plain-text extraction response.
+
+    Reached only when `complete_structured` itself failed, so this cannot
+    assume the model is reachable: a second failure yields no claims and the
+    graph's zero-claim route reports the document as unverified. Raising
+    here would turn a degraded extraction into a lost investigation.
+    """
+    try:
+        text = llm.complete_text(messages)
+    except Exception:  # noqa: BLE001 — the fallback's own fallback is "nothing"
+        return []
     stripped = _strip_fence(text)
     try:
         payload = json.loads(stripped)
