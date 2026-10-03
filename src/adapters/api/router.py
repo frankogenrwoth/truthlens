@@ -86,7 +86,7 @@ def build_api_router(container: Container) -> APIRouter:
         store = container.store()
         if store is None:
             raise STORE_NOT_READY
-        return [_to_investigation_response(item) for item in store.list_recent()]
+        return [_to_investigation_response(item) for item in store.list()]
 
     return router
 
