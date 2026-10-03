@@ -64,7 +64,10 @@ class WebSearchNodeTest(unittest.TestCase):
             out["web_answer"],
             "Slapping is not lawful corporal punishment in Uganda.",
         )
-        self.assertEqual(out["steps"], 3)
+        # Nodes return a *delta* for `steps`, not a running total: the
+        # reducer adds it, which is what lets the per-claim fan-out
+        # accumulate instead of clobber.
+        self.assertEqual(out["steps"], 1)
         self.assertEqual(out["trace"][-1]["node"], "web_search")
 
 

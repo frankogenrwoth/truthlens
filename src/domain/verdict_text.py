@@ -63,31 +63,36 @@ def compose_subclaim_explanation(claim_verdict: ClaimVerdict) -> str:
 def compose_document_summary(
     verdict: Verdict | None,
     claim_verdicts: Sequence[ClaimVerdict],
+    *,
+    lead: str = "",
 ) -> str:
     """Return the run-level summary that walks every sub-claim verdict.
 
-    The lead line aggregates; each numbered line is a pointer to the full
-    explanation for that claim, so the summary never restates evidence —
-    it only says what was concluded and where to read the reasoning.
+    `lead` is the model's one-sentence characterisation of the text as a
+    whole, placed above the generated body when supplied. The aggregation,
+    the overall stamp and every numbered row are generated here, so the
+    model is never asked to reproduce the breakdown — and if it cannot be
+    reached, the summary still stands on its own.
     """
     total = len(claim_verdicts)
     if total == 0:
-        return "No testable claims were found in the submitted text."
+        return lead or "No testable claims were found in the submitted text."
 
     counts = _category_counts(claim_verdicts)
     overall = _overall_category(claim_verdicts)
 
-    lines = [
+    lines = [lead] if lead else []
+    lines.append(
         "The text makes "
         f"{total} testable claim{'s' if total != 1 else ''}: "
-        f"{_count_phrase(counts)}.",
-        f"Overall verdict: {_verdict_stamp(verdict) if verdict else overall.value.upper()}",
-        "",
-    ]
+        f"{_count_phrase(counts)}."
+    )
+    lines.append(
+        f"Overall verdict: {_verdict_stamp(verdict) if verdict else overall.value.upper()}"
+    )
+    lines.append("")
     for index, claim_verdict in enumerate(claim_verdicts, start=1):
-        lines.append(
-            f"  {index}. {_row(claim_verdict)}"
-        )
+        lines.append(f"  {index}. {_row(claim_verdict)}")
     return "\n".join(lines)
 
 
