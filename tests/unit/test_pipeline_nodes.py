@@ -107,13 +107,17 @@ def _call(name: str, query: str = "q", call_id: str = "c") -> ToolCall:
 
 
 #: `_forced_verdict` makes one extra model call after a budget stop, and it
-#: says so in its nudge. Scripting that call by matching the nudge rather
-#: than appending keeps it out of the replay cursor the loop is walking.
-NUDGE = "You have used your search budget"
+#: says which claim it wants settled. Scripting that call by matching the
+#: nudge rather than appending keeps it out of the replay cursor the loop
+#: is walking.
+def _nudge_key(claim: str = "Kampala is the capital of Uganda") -> str:
+    return f'settle this claim: "{claim}"'
 
 
-def _with_nudge(script: list[Any], turn: ModelTurn | None = None) -> list[Any]:
-    return [*script, (NUDGE, turn or ModelTurn(content=ANSWER))]
+def _with_nudge(
+    script: list[Any], turn: ModelTurn | None = None, *, claim: str | None = None
+) -> list[Any]:
+    return [*script, (_nudge_key(claim or "Kampala is the capital of Uganda"), turn or ModelTurn(content=ANSWER))]
 
 
 def _state(**overrides: Any) -> dict[str, Any]:
