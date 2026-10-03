@@ -293,6 +293,26 @@ def tool_error(message: str) -> str:
     return json.dumps({"error": message})
 
 
+def tool_error_message(payload: str) -> str:
+    """The failure inside a payload, or `""` if the tool succeeded.
+
+    Handlers never raise, so the payload *is* the only record of a fault.
+    Without this the trace would log a timed-out search as a successful
+    one with zero hits, and the operator debugging an unverified claim
+    would see nothing wrong with it.
+    """
+    if not payload.startswith("{"):
+        return ""
+    try:
+        parsed = json.loads(payload)
+    except json.JSONDecodeError:
+        return ""
+    if not isinstance(parsed, dict):
+        return ""
+    error = parsed.get("error")
+    return str(error) if isinstance(error, str) else ""
+
+
 def evidence_summary(evidence: list[dict[str, object]], *, limit: int = 300) -> str:
     """Render the evidence gathered so far for the critic to judge."""
     if not evidence:
