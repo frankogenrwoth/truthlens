@@ -62,6 +62,19 @@ class _ExplodingCorpus:
         raise RuntimeError("embedding store unreachable")
 
 
+class _MalformedSearch:
+    """A search client whose *mapper* raises, not its transport.
+
+    `TavilySearchClient` has three known unguarded payload shapes (see the
+    `test_GAP_*` cases in `test_tool_invocation.py`). They raise from inside
+    `.search()`, so they reach the handler as an ordinary fault and must be
+    contained exactly like a timeout.
+    """
+
+    def search(self, query: str, **_: Any) -> WebSearchResponse:
+        raise ValueError("could not convert string to float: 'high'")
+
+
 def _gateway(corpus: Any = None, search: Any = None) -> ToolGateway:
     return ToolGateway(
         search=search if search is not None else _StubSearch(),
@@ -206,6 +219,15 @@ class DispatchTest(unittest.TestCase):
         )
         self.assertIn("error", payload)
         self.assertIn("unreachable", payload["error"])
+
+    def test_a_malformed_provider_payload_is_contained_too(self) -> None:
+        # The mapper's unguarded shapes raise from inside `.search()`.
+        # Containment must not depend on *where* the exception came from.
+        payload = json.loads(
+            _handlers(search=_MalformedSearch())[TOOL_QUERY_WEB]({"query": "x"})
+        )
+        self.assertIn("error", payload)
+        self.assertIn("high", payload["error"])
 
     def test_no_hits_is_a_readable_empty_answer_not_an_error(self) -> None:
         payload = json.loads(_handlers(corpus=_StubCorpus([]))[TOOL_QUERY_CORPUS]({"query": "x"}))
