@@ -486,7 +486,7 @@ def build_analyze_claim_node(
             # Every stop except a model outage is a decision about how much
             # more searching to do, not a reason to report nothing. Ask for
             # the assessment the evidence already supports.
-            verdict_text = _forced_verdict(llm, messages, specs)
+            verdict_text = _forced_verdict(llm, messages, specs, claim=sub_claim.text)
 
         claim_verdict = _build_claim_verdict(
             sub_claim=sub_claim,
@@ -958,7 +958,7 @@ def _tool_call_against_budget(
 
 
 def _forced_verdict(
-    llm: LLMPort, messages: list[AgentMessage], specs: list[ToolSpec]
+    llm: LLMPort, messages: list[AgentMessage], specs: list[ToolSpec], *, claim: str
 ) -> str:
     """Ask once more for a verdict from the evidence gathered so far.
 
@@ -966,6 +966,11 @@ def _forced_verdict(
     model's own answer. Without it a budget-limited run would end with no
     assessment at all, which is a worse outcome than a shallow one — the
     evidence is already in hand, so the model can still read it.
+
+    The nudge names the claim it is about. A conversation this loop holds
+    is about one assertion, but the nudge is the last thing the model
+    reads, and by then it has seen a dozen tool results; restating which
+    claim to settle keeps the answer about *that* claim.
 
     This costs one extra model turn and is not itself bounded: if it fails
     too, the claim degrades to unverified over the evidence gathered,
@@ -976,8 +981,9 @@ def _forced_verdict(
             role="user",
             content=(
                 "You have used your search budget. Based on the evidence "
-                "gathered so far, answer now with the JSON verdict. If that "
-                'evidence does not settle the claim, say "unverified".'
+                f'gathered so far, settle this claim: "{claim}". Answer now '
+                'with the JSON verdict. If that evidence does not settle the '
+                'claim, say "unverified".'
             ),
         )
     ]
