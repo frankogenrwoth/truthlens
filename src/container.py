@@ -24,6 +24,7 @@ from src.infrastructure.embedding_client import (
     GeminiEmbeddingClient,
     MockEmbeddingClient,
 )
+from src.infrastructure.investigation_store import SqliteInvestigationStore
 from src.infrastructure.llm_client import (
     GeminiLLMClient,
     MockLLMClient,
@@ -33,6 +34,7 @@ from src.infrastructure.prompt_loader import PromptLoader
 from src.infrastructure.prompter import InteractiveMetadataPrompter
 from src.infrastructure.search_client import MockSearchClient, TavilySearchClient
 from src.infrastructure.tool_gateway import ToolGateway
+from src.infrastructure.user_interaction import NonInteractiveUserInteraction
 from src.infrastructure.vector_corpus import EmbeddingCorpusRetriever
 
 
@@ -88,8 +90,11 @@ class Container(containers.DeclarativeContainer):
     # --- Prompt store ---
     prompt_loader = providers.Singleton(PromptLoader)
 
-    # TODO(week 6): store = providers.Singleton(SQLiteInvestigationStore, ...)
-    store = providers.Object(None)
+    # --- Investigation history (the side-effecting `store_document` tool) ---
+    store = providers.Singleton(
+        SqliteInvestigationStore,
+        db_path=settings.provided.sqlite_path,
+    )
 
     # --- Corpus indexing pipeline ---
     embedding_store = providers.Singleton(
@@ -117,12 +122,22 @@ class Container(containers.DeclarativeContainer):
         corpus=corpus,
     )
 
+    # --- Human-in-the-loop (prompts for approval of side-effecting tools) ---
+    # Defaults to the non-interactive implementation: the same container
+    # backs the HTTP server, where there is no terminal to prompt and a
+    # blocking read would stall a worker thread. `src/main.py` overrides
+    # this with the console implementation for CLI runs.
+    user_interaction = providers.Singleton(NonInteractiveUserInteraction)
+
     # --- Claim-verification workflow (LangGraph pipeline) ---
     langchain_text_adapter = providers.Singleton(
         LangChainTextAdapter,
         llm=llm,
         prompts=prompt_loader,
         tools=tool_gateway,
+        interaction=user_interaction,
+        store=store,
+        approval_enabled=settings.provided.tool_approval_required,
     )
 
     # --- Use cases ---

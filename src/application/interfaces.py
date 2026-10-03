@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Protocol, TypeVar, runtime_checkable
 
+from src.domain.interaction import Answer, Question
 from src.domain.models import (
     CorpusDocument,
     Investigation,
@@ -136,6 +137,59 @@ class MetadataPrompter(Protocol):
     """
 
     def prompt(self, source: str, key: str, hint: str = "") -> str: ...
+
+
+@runtime_checkable
+class UserInteractionPort(Protocol):
+    """Port for asking the operator a question while a run is in flight.
+
+    Implementations decide *how* the question reaches a person — a
+    console prompt, an API round-trip — and return a validated
+    `domain.Answer`. Implementations own the re-prompt policy: if the raw
+    response cannot be parsed against the question's kind, they ask again
+    rather than returning an unusable answer.
+
+    Approval gates use this same port, so an interactive caller is asked
+    for permission while a non-interactive one is assumed to have consented
+    (`Answer.auto` records that).
+    """
+
+    def ask(self, question: Question) -> Answer: ...
+
+    def present(self, payload: dict[str, Any]) -> None:
+        """Display a question the workflow is suspended on.
+
+        Called by the run loop between the graph suspending and the answer
+        being collected. Implementations that cannot reach a person (an
+        API-mediated one) may do nothing here and return from `collect`
+        without suspending at all.
+        """
+        ...
+
+    def collect(self) -> str:
+        """Read one raw answer for the question last passed to `present`.
+
+        Returns the operator's line. `""` means they pressed Enter (which
+        resolves the question's default); implementations that lose the
+        operator mid-prompt (EOF, dead terminal) return the `NO_ANSWER`
+        sentinel instead, so "no answer" is never mistaken for "yes".
+        """
+        ...
+
+
+@runtime_checkable
+class InvestigationStore(Protocol):
+    """Port for persisting completed investigations (the side-effect tool).
+
+    `save` is a write: unlike every other port in this module it changes
+    external state, so callers gate it behind human approval.
+    """
+
+    def save(self, investigation: Investigation) -> str: ...
+
+    def get(self, record_id: str) -> Investigation | None: ...
+
+    def list(self, *, limit: int = 50) -> list[Investigation]: ...
 
 
 @runtime_checkable
