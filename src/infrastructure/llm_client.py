@@ -202,14 +202,23 @@ class GeminiLLMClient:
 class MockLLMClient:
     """Offline deterministic LLMPort for development and tests.
 
-    `complete_text` returns a marker string. `complete_structured` honours a
-    JSON payload embedded in the final user message; otherwise it returns the
-    closest constructible model instance (all-optional models only).
+    `complete_text` returns a marker string. `complete_structured` answers
+    from the prompt-keyed `structured` table when one is registered, and
+    otherwise honours a JSON payload embedded in the final user message; with
+    neither it returns the closest constructible model instance (all-optional
+    models only).
 
-    `script` drives `complete_with_tools`: it is replayed one turn per call,
-    which lets a test dictate an exact agent trajectory offline. Past the end
-    of the script (and with no script at all) it returns an empty final turn,
-    so an unconfigured mock settles rather than spinning.
+    `script` drives `complete_with_tools`. Each entry is either a `ModelTurn`,
+    replayed one turn per call, or a `(match, ModelTurn)` pair returned
+    whenever `match` appears anywhere in the conversation — the longest match
+    wins. The pair form exists because `analyze_claim` runs as one concurrent
+    task per claim against a *shared* client: a single replay cursor would
+    hand each claim whichever turn happened to be next, so a multi-claim test
+    could not say which claim gets which trajectory. Matching on a phrase in
+    the conversation gives each claim its own.
+
+    Past the end of the script (and with no script at all) it returns an empty
+    final turn, so an unconfigured mock settles rather than spinning.
     """
 
     @staticmethod
@@ -225,14 +234,14 @@ class MockLLMClient:
         model: str = "mock-llm",
         temperature: float = 0.0,
         max_tokens: int = 512,
-        script: list[ModelTurn] | None = None,
+        script: list[ModelTurn | tuple[str, ModelTurn]] | None = None,
         prompts: PromptStore | None = None,
         structured: dict[str, dict[str, Any]] | None = None,
     ) -> None:
         self.model = model
         self._temperature = temperature
         self._max_tokens = max_tokens
-        self.script: list[ModelTurn] = list(script or [])
+        self.script: list[ModelTurn | tuple[str, ModelTurn]] = list(script or [])
         self.calls = 0
         self.structured: dict[str, dict[str, Any]] = dict(structured or {})
         self._prompt_names = _index_prompt_bodies(prompts, self.structured)
@@ -300,20 +309,37 @@ class MockLLMClient:
         temperature: float | None = None,
         max_tokens: int | None = None,
     ) -> ModelTurn:
-        """Replay a scripted list of turns, one per call.
+        """Replay a scripted turn for this conversation.
 
-        `script` is what makes the agent loop testable offline: each entry
-        is the exact turn the "model" returns, so a test can script
-        tool-call-then-answer, or a run that burns its whole budget. Once
-        the script is exhausted every further call returns an empty final
-        turn, which is also the default when no script is given — so a
-        mock with no script settles immediately instead of spinning.
+        A `(match, turn)` entry anywhere in the script wins over the ordered
+        replay, and the longest match wins over a shorter one, so a specific
+        claim's trajectory can be declared alongside a general fallback.
         """
+        conversation = "\n".join(message.content for message in messages)
+        matched = self._match(conversation)
+        if matched is not None:
+            return matched
         self.calls += 1
+        ordered = [
+            entry
+            for entry in self.script
+            if isinstance(entry, ModelTurn)
+        ]
         index = self.calls - 1
-        if index < len(self.script):
-            return self.script[index]
+        if index < len(ordered):
+            return ordered[index]
         return ModelTurn(content=f"[mock:{self.model}] {self._echo(messages)}")
+
+    def _match(self, conversation: str) -> ModelTurn | None:
+        """The longest `match` present in `conversation`, if any."""
+        best: tuple[int, ModelTurn] | None = None
+        for entry in self.script:
+            if isinstance(entry, ModelTurn) or len(entry) != 2:
+                continue
+            match, turn = entry
+            if match in conversation and (best is None or len(match) > best[0]):
+                best = (len(match), turn)
+        return best[1] if best is not None else None
 
 
 # --- tool-calling translation helpers ------------------------------------
