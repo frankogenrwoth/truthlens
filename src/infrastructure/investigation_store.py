@@ -31,11 +31,14 @@ from typing import Any
 from src.domain.models import (
     Claim,
     ClaimAnalysis,
+    ClaimVerdict,
     EvidenceDocument,
     Investigation,
     InvestigationStatus,
     RetrievalMode,
     SourceReference,
+    SubClaim,
+    TextEvidence,
     Verdict,
     VerdictCategory,
 )
@@ -52,11 +55,24 @@ CREATE TABLE IF NOT EXISTS investigations (
     analysis_json TEXT,
     verdict_json TEXT,
     evidence_json TEXT NOT NULL DEFAULT '[]',
+    sub_claims_json TEXT NOT NULL DEFAULT '[]',
+    claim_verdicts_json TEXT NOT NULL DEFAULT '[]',
+    text_json TEXT,
     stored_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_investigations_created
     ON investigations(created_at);
 """
+
+#: Columns added after the table was first shipped. `CREATE TABLE IF NOT
+#: EXISTS` silently leaves an existing database without them, so `open()`
+#: checks `PRAGMA table_info` and adds any that are missing. A fresh
+#: database gets them from `_SCHEMA` and skips the migration.
+_ADDED_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("sub_claims_json", "TEXT NOT NULL DEFAULT '[]'"),
+    ("claim_verdicts_json", "TEXT NOT NULL DEFAULT '[]'"),
+    ("text_json", "TEXT"),
+)
 
 
 def _now() -> str:
@@ -151,6 +167,68 @@ def _restore_verdict(raw: str | None) -> Verdict | None:
     )
 
 
+def _restore_text(raw: str | None) -> TextEvidence | None:
+    data = _loads(raw)
+    if not isinstance(data, dict):
+        return None
+    return TextEvidence(
+        text=str(data.get("text") or ""),
+        raw_text=str(data.get("raw_text") or ""),
+        char_count=int(data.get("char_count") or 0),
+        truncated=bool(data.get("truncated")),
+        content_hash=str(data.get("content_hash") or ""),
+    )
+
+
+def _restore_sub_claims(raw: str | None) -> list[SubClaim]:
+    data = _loads(raw) or []
+    if not isinstance(data, list):  # pragma: no cover - only on corrupt rows
+        return []
+    return [
+        SubClaim(
+            claim_id=str(item.get("claim_id") or f"c{index}"),
+            text=str(item.get("text") or ""),
+            source_span=item.get("source_span"),
+            entities=[str(value) for value in item.get("entities") or []],
+            search_hints=[str(value) for value in item.get("search_hints") or []],
+        )
+        for index, item in enumerate(data, start=1)
+        if isinstance(item, dict)
+    ]
+
+
+def _restore_one_sub_claim(raw: Any, fallback_id: str = "") -> SubClaim:
+    if not isinstance(raw, dict):
+        return SubClaim(claim_id=fallback_id, text="")
+    return SubClaim(
+        claim_id=str(raw.get("claim_id") or fallback_id),
+        text=str(raw.get("text") or ""),
+        source_span=raw.get("source_span"),
+        entities=[str(value) for value in raw.get("entities") or []],
+        search_hints=[str(value) for value in raw.get("search_hints") or []],
+    )
+
+
+def _restore_claim_verdicts(raw: str | None) -> list[ClaimVerdict]:
+    data = _loads(raw) or []
+    if not isinstance(data, list):  # pragma: no cover - only on corrupt rows
+        return []
+    return [
+        ClaimVerdict(
+            sub_claim=_restore_one_sub_claim(item.get("sub_claim")),
+            verdict=_restore_verdict(_dumps(item.get("verdict")))
+            or Verdict(category=VerdictCategory.UNVERIFIED),
+            assessment=str(item.get("assessment") or ""),
+            evidence=_restore_evidence(_dumps(item.get("evidence"))),
+            tool_calls=[dict(call) for call in item.get("tool_calls") or []],
+            iterations=int(item.get("iterations") or 0),
+            stop_reason=str(item.get("stop_reason") or ""),
+        )
+        for item in data
+        if isinstance(item, dict)
+    ]
+
+
 def _restore_mode(raw: str) -> RetrievalMode:
     try:
         return RetrievalMode(raw)
@@ -175,6 +253,14 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
     and re-saving the same investigation id upserts rather than duplicating.
     """
 
+    #: Columns every read maps back into an `Investigation`, in one place
+    #: so `get` and `list` cannot drift apart.
+    _COLUMNS = (
+        "record_id, claim_text, mode, status, steps_taken, created_at, "
+        "completed_at, analysis_json, verdict_json, evidence_json, "
+        "sub_claims_json, claim_verdicts_json, text_json"
+    )
+
     def __init__(self, db_path: str | Path) -> None:
         self.db_path = Path(db_path)
         self._conn: sqlite3.Connection | None = None
@@ -195,7 +281,27 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
         conn = sqlite3.connect(self.db_path)
         conn.row_factory = sqlite3.Row
         conn.executescript(_SCHEMA)
+        self._migrate(conn)
+        conn.commit()
         self._conn = conn
+
+    @staticmethod
+    def _migrate(conn: sqlite3.Connection) -> None:
+        """Add any column a pre-existing database is missing.
+
+        `CREATE TABLE IF NOT EXISTS` is a no-op on an existing table, so a
+        database written by an earlier version keeps its old shape and every
+        write naming a newer column would fail. Checking is cheap and runs
+        once per process.
+        """
+        existing = {
+            str(row["name"]) for row in conn.execute("PRAGMA table_info(investigations)")
+        }
+        for column, definition in _ADDED_COLUMNS:
+            if column not in existing:
+                conn.execute(
+                    f"ALTER TABLE investigations ADD COLUMN {column} {definition}"
+                )
 
     def close(self) -> None:
         """Commit and close the connection. Idempotent."""
@@ -223,8 +329,9 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
             self._raw.execute(
                 "INSERT INTO investigations "
                 "(record_id, claim_text, mode, status, steps_taken, created_at, "
-                " completed_at, analysis_json, verdict_json, evidence_json, stored_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                " completed_at, analysis_json, verdict_json, evidence_json, "
+                " sub_claims_json, claim_verdicts_json, text_json, stored_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(record_id) DO UPDATE SET "
                 "  claim_text = excluded.claim_text, "
                 "  mode = excluded.mode, "
@@ -235,6 +342,9 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
                 "  analysis_json = excluded.analysis_json, "
                 "  verdict_json = excluded.verdict_json, "
                 "  evidence_json = excluded.evidence_json, "
+                "  sub_claims_json = excluded.sub_claims_json, "
+                "  claim_verdicts_json = excluded.claim_verdicts_json, "
+                "  text_json = excluded.text_json, "
                 "  stored_at = excluded.stored_at",
                 (
                     investigation.id,
@@ -249,6 +359,11 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
                     _dumps(investigation.analysis) if investigation.analysis else None,
                     _dumps(investigation.verdict) if investigation.verdict else None,
                     _dumps(investigation.evidence),
+                    _dumps(investigation.sub_claims),
+                    _dumps(investigation.claim_verdicts),
+                    _dumps(investigation.text_evidence)
+                    if investigation.text_evidence
+                    else None,
                     _now(),
                 ),
             )
@@ -261,9 +376,7 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
     def get(self, record_id: str) -> Investigation | None:
         """Return the stored investigation with `record_id`, else ``None``."""
         row = self._raw.execute(
-            "SELECT record_id, claim_text, mode, status, steps_taken, created_at, "
-            "       completed_at, analysis_json, verdict_json, evidence_json "
-            "FROM investigations WHERE record_id = ?",
+            f"SELECT {self._COLUMNS} FROM investigations WHERE record_id = ?",
             (record_id,),
         ).fetchone()
         if row is None:
@@ -273,9 +386,8 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
     def list(self, *, limit: int = 50) -> list[Investigation]:
         """Return the most recently stored investigations, newest first."""
         rows = self._raw.execute(
-            "SELECT record_id, claim_text, mode, status, steps_taken, created_at, "
-            "       completed_at, analysis_json, verdict_json, evidence_json "
-            "FROM investigations ORDER BY created_at DESC, rowid DESC LIMIT ?",
+            f"SELECT {self._COLUMNS} FROM investigations "
+            "ORDER BY created_at DESC, rowid DESC LIMIT ?",
             (max(1, int(limit)),),
         ).fetchall()
         return [self._to_investigation(row) for row in rows]
@@ -299,4 +411,7 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
             analysis=_restore_analysis(row["analysis_json"]),
             verdict=_restore_verdict(row["verdict_json"]),
             evidence=_restore_evidence(row["evidence_json"]),
+            text_evidence=_restore_text(row["text_json"]),
+            sub_claims=_restore_sub_claims(row["sub_claims_json"]),
+            claim_verdicts=_restore_claim_verdicts(row["claim_verdicts_json"]),
         )

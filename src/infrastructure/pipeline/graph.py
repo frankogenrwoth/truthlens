@@ -1,27 +1,37 @@
 """LangGraph state graph assembly and compilation.
 
 `build_pipeline_graph` wires the node factories from
-`src.infrastructure.pipeline.nodes` into a compiled, executable
+`src/infrastructure.pipeline.nodes` into a compiled, executable
 `StateGraph`. It stays a pure composition function: every collaborator
-(LLM, prompt store, tool gateway, user interaction, investigation store) is
-passed in by the caller.
+(LLM, prompt store, tool gateway, user interaction, investigation store)
+is passed in by the caller.
 
-Unauthorized retrieval tools are not registered for the selected
-`RetrievalMode` (primary control). The tool gateway still enforces
-permissions at call time (defense in depth).
+The shape is:
 
-`store_document` is the pipeline's one side-effecting tool. It asks for
-human approval through `UserInteractionPort`, which suspends the run with
-`interrupt()` — so the graph must be compiled with a checkpointer and
-driven with a `thread_id` by the caller.
+    text_evidence -> extract_claims -> for each claim (analyze_claim)
+                  -> combine_verdicts -> save_verdict -> END
 
-Modes:
+The per-claim fan-out uses `Send`: `extract_claims` returns one `Send`
+per `SubClaim`, so each claim is investigated in its own task, in
+parallel, with its own tool budget and its own evidence. The tasks join
+again at `combine_verdicts`, which is scheduled once every task has
+written its verdict.
 
-    grounded:     analyze -> retrieve_evidence -> web_search -> draft -> finalize
-    ungrounded:   analyze -> web_search -> draft -> finalize
-    corpus-only:  analyze -> retrieve_evidence -> draft -> finalize
+That fan-out is why `steps`, `trace` and `claim_verdicts` carry
+`operator.add` reducers and every node returns a *delta*. Under
+last-write-wins, four concurrent claim tasks would each overwrite the
+others' counts and three of the four verdicts would vanish.
 
-    every mode ends: ... -> finalize -> store_document
+Retrieval modes no longer change the graph's shape. The mode is read
+from the run state and each agent task builds its own tool catalogue from
+`ToolPermissions.for_mode`, so a corpus-only run is never shown
+`query_web`. The gateway still enforces permissions at call time as well
+(defense in depth), and re-raises `PermissionError`.
+
+`save_verdict` is the pipeline's one side-effecting step. It asks for
+human approval through `UserInteractionPort`, which suspends the run
+with `interrupt()` — so the graph must be compiled with a checkpointer
+and driven with a `thread_id` by the caller.
 """
 
 from __future__ import annotations
@@ -30,6 +40,7 @@ from typing import Any
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Send
 
 from src.application.interfaces import (
     InvestigationStore,
@@ -37,29 +48,60 @@ from src.application.interfaces import (
     PromptStore,
     UserInteractionPort,
 )
-from src.domain.models import RetrievalMode
-from src.domain.permissions import ToolPermissions
+from src.config import AgentBudget
+from src.domain.models import RetrievalMode, SubClaim
+from src.infrastructure.pipeline.agent_tools import Critic
 from src.infrastructure.pipeline.nodes import (
+    FANOUT_CLAIM_HINTS,
+    FANOUT_CLAIM_ID,
+    FANOUT_CLAIM_SPAN,
+    FANOUT_CLAIM_TEXT,
     InvestigationState,
     build_analyze_claim_node,
-    build_draft_verdict_node,
-    build_finalize_node,
-    build_retrieve_evidence_node,
+    build_combine_verdicts_node,
+    build_extract_claims_node,
     build_store_document_node,
-    build_web_search_node,
+    build_text_evidence_node,
 )
 from src.infrastructure.tool_gateway import ToolGateway
 
-"""
-new updated tool design
+NODE_TEXT_EVIDENCE = "text_evidence"
+NODE_EXTRACT_CLAIMS = "extract_claims"
+NODE_ANALYZE_CLAIM = "analyze_claim"
+NODE_COMBINE_VERDICTS = "combine_verdicts"
+NODE_SAVE_VERDICT = "save_verdict"
 
-for the update we shall go like this
 
-text_evidence  ->  extract_claims  ->  for each claim (analyze_claim )  -> combine_verdicts  -> save_verdict  ->  end
+def _route_claims(
+    state: dict[str, Any],
+) -> list[Send] | str:
+    """Fan out one `analyze_claim` task per extracted claim.
 
+    A text with no testable claims is not a failure and not an exception:
+    it routes straight to `combine_verdicts`, which produces an unverified
+    verdict explaining that nothing checkable was found. That keeps an
+    opinion or an unreadable submission from looking like a bug.
 
-analyze_claim is a single agent call that has a query_corpus and query_web tool and another tool is going to be a critic, stop conditions should be there 
-"""
+    Each `Send` carries a copy of the shared state plus the four `fanout_*`
+    keys identifying which claim that task owns. Copying matters: without
+    it every task would work on the last claim in the list.
+    """
+    sub_claims: list[SubClaim] = list(state.get("sub_claims") or [])
+    if not sub_claims:
+        return NODE_COMBINE_VERDICTS
+    return [
+        Send(
+            NODE_ANALYZE_CLAIM,
+            {
+                **state,
+                FANOUT_CLAIM_ID: sub_claim.claim_id,
+                FANOUT_CLAIM_TEXT: sub_claim.text,
+                FANOUT_CLAIM_SPAN: sub_claim.source_span,
+                FANOUT_CLAIM_HINTS: list(sub_claim.search_hints),
+            },
+        )
+        for sub_claim in sub_claims
+    ]
 
 
 def build_pipeline_graph(
@@ -72,52 +114,64 @@ def build_pipeline_graph(
     store: InvestigationStore | None = None,
     checkpointer: BaseCheckpointSaver | None = None,
     approval_enabled: bool = True,
+    budget: AgentBudget | None = None,
+    critic: Critic | None = None,
+    allowed_tools: list[str] | None = None,
 ) -> Any:
-    """Compile a claim-verification pipeline for ``mode``.
+    """Compile a text-verification pipeline for ``mode``.
 
-    Only tools permitted by `ToolPermissions.for_mode(mode)` are added to
-    the graph, so the agent never sees unauthorized retrieval capabilities.
-    The side-effecting `store_document` node is registered only when a
-    `store` is wired — a run with no persistence configured never attempts
-    a write, so it never asks the operator about one.
+    `budget` bounds each claim's agent loop; it defaults to
+    `AgentBudget()` so a caller that has no configuration still gets the
+    shipped limits rather than an unbounded loop.
+
+    `save_verdict` is registered only when a `store` is wired — a run
+    with no persistence configured never attempts a write, so it never
+    asks the operator about one.
     """
-    permissions = ToolPermissions.for_mode(mode)
+    if not isinstance(mode, RetrievalMode):
+        raise ValueError(f"unsupported retrieval mode: {mode!r}")
+    budget = budget or AgentBudget()
 
     builder = StateGraph(InvestigationState)
-    builder.add_node("analyze_claim", build_analyze_claim_node(llm, prompts))  # type: ignore[]
-    if permissions.corpus_search:
-        builder.add_node("retrieve_evidence", build_retrieve_evidence_node(tools))  # type: ignore[]
-    if permissions.web_search:
-        builder.add_node("web_search", build_web_search_node(tools))  # type: ignore[]
-    builder.add_node("draft_verdict", build_draft_verdict_node(llm, prompts))  # type: ignore[]
-    builder.add_node("finalize", build_finalize_node())  # type: ignore[]
+    builder.add_node(  # type: ignore[arg-type]
+        NODE_TEXT_EVIDENCE, build_text_evidence_node(max_chars=budget.max_input_chars)
+    )
+    builder.add_node(  # type: ignore[arg-type]
+        NODE_EXTRACT_CLAIMS,
+        build_extract_claims_node(llm, prompts, max_claims=budget.max_claims_per_text),
+    )
+    builder.add_node(  # type: ignore[arg-type]
+        NODE_ANALYZE_CLAIM,
+        build_analyze_claim_node(
+            llm,
+            prompts,
+            tools,
+            budget=budget,
+            critic=critic,
+            allowed_tools=allowed_tools,
+        ),
+    )
+    builder.add_node(  # type: ignore[arg-type]
+        NODE_COMBINE_VERDICTS, build_combine_verdicts_node(llm, prompts)
+    )
     if store is not None:
-        builder.add_node(
-            "store_document",
-            build_store_document_node(  # type: ignore[]
+        builder.add_node(  # type: ignore[arg-type]
+            NODE_SAVE_VERDICT,
+            build_store_document_node(
                 interaction, store, approval_enabled=approval_enabled
             ),
         )
 
-    builder.add_edge(START, "analyze_claim")
-    if mode is RetrievalMode.GROUNDED:
-        builder.add_edge("analyze_claim", "retrieve_evidence")
-        builder.add_edge("retrieve_evidence", "web_search")
-        builder.add_edge("web_search", "draft_verdict")
-    elif mode is RetrievalMode.UNGROUNDED:
-        builder.add_edge("analyze_claim", "web_search")
-        builder.add_edge("web_search", "draft_verdict")
-    elif mode is RetrievalMode.CORPUS_ONLY:
-        builder.add_edge("analyze_claim", "retrieve_evidence")
-        builder.add_edge("retrieve_evidence", "draft_verdict")
-    else:  # pragma: no cover — enum exhaustiveness guard
-        raise ValueError(f"unsupported retrieval mode: {mode!r}")
-
-    builder.add_edge("draft_verdict", "finalize")
+    builder.add_edge(START, NODE_TEXT_EVIDENCE)
+    builder.add_edge(NODE_TEXT_EVIDENCE, NODE_EXTRACT_CLAIMS)
+    builder.add_conditional_edges(
+        NODE_EXTRACT_CLAIMS,
+        _route_claims,
+        [NODE_ANALYZE_CLAIM, NODE_COMBINE_VERDICTS],
+    )
+    builder.add_edge(NODE_ANALYZE_CLAIM, NODE_COMBINE_VERDICTS)
+    builder.add_edge(NODE_COMBINE_VERDICTS, NODE_SAVE_VERDICT if store else END)
     if store is not None:
-        builder.add_edge("finalize", "store_document")
-        builder.add_edge("store_document", END)
-    else:
-        builder.add_edge("finalize", END)
+        builder.add_edge(NODE_SAVE_VERDICT, END)
 
     return builder.compile(checkpointer=checkpointer)

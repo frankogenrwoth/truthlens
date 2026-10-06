@@ -13,9 +13,11 @@ from fastapi import APIRouter, HTTPException
 
 from src.adapters.api.schemas import (
     ClaimAnalysisResponse,
+    ClaimVerdictResponse,
     CreateInvestigationRequest,
     EvidenceDocumentResponse,
     InvestigationResponse,
+    SubClaimResponse,
 )
 from src.container import Container
 from src.domain.models import RetrievalMode
@@ -86,7 +88,7 @@ def build_api_router(container: Container) -> APIRouter:
         store = container.store()
         if store is None:
             raise STORE_NOT_READY
-        return [_to_investigation_response(item) for item in store.list_recent()]
+        return [_to_investigation_response(item) for item in store.list()]
 
     return router
 
@@ -136,19 +138,68 @@ def _to_investigation_response(investigation: object) -> InvestigationResponse:
                 "confidence": verdict_raw.confidence,
                 "explanation": verdict_raw.explanation,
                 "citations": [
-                    {
-                        "title": c.title,
-                        "url": c.url,
-                        "source_type": getattr(c.source_type, "value", c.source_type),
-                        "provenance": c.provenance,
-                        "metadata": getattr(c, "metadata", {}) or {},
-                    }
-                    for c in verdict_raw.citations
+                    _to_citation_response(c) for c in verdict_raw.citations
                 ],
             }
             if verdict_raw is not None
             else None
         ),
+        sub_claims=[
+            SubClaimResponse(
+                claim_id=claim.claim_id,
+                text=claim.text,
+                source_span=claim.source_span,
+                entities=list(claim.entities),
+                search_hints=list(claim.search_hints),
+            )
+            for claim in (getattr(investigation, "sub_claims", None) or [])
+        ],
+        claim_verdicts=[
+            _to_claim_verdict_response(claim_verdict)
+            for claim_verdict in (getattr(investigation, "claim_verdicts", None) or [])
+        ],
         created_at=getattr(investigation, "created_at"),
         completed_at=getattr(investigation, "completed_at", None),
+    )
+
+
+def _to_citation_response(citation: object) -> dict[str, object]:
+    return {
+        "title": citation.title,
+        "url": citation.url,
+        "source_type": getattr(citation.source_type, "value", citation.source_type),
+        "provenance": citation.provenance,
+        "metadata": getattr(citation, "metadata", {}) or {},
+    }
+
+
+def _to_claim_verdict_response(claim_verdict: object) -> ClaimVerdictResponse:
+    """Map one `domain.ClaimVerdict`, keeping its evidence its own.
+
+    The per-claim evidence is repeated rather than referenced by index into
+    the document-level union: a client rendering one claim's verdict should
+    not have to filter the union by source to find what supported it.
+    """
+    verdict = claim_verdict.verdict
+    return ClaimVerdictResponse(
+        claim_id=claim_verdict.sub_claim.claim_id,
+        claim=claim_verdict.sub_claim.text,
+        category=verdict.category.value,
+        confidence=verdict.confidence,
+        explanation=verdict.explanation,
+        assessment=getattr(claim_verdict, "assessment", "") or "",
+        stop_reason=getattr(claim_verdict, "stop_reason", "") or "",
+        iterations=getattr(claim_verdict, "iterations", 0),
+        citations=[_to_citation_response(c) for c in verdict.citations],
+        evidence=[
+            EvidenceDocumentResponse(
+                title=item.title,
+                source=item.source,
+                url=item.url,
+                text=item.text,
+                score=float(item.score),
+                metadata=getattr(item, "metadata", {}) or {},
+            )
+            for item in claim_verdict.evidence
+        ],
     )

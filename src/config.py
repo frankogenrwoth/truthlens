@@ -26,6 +26,53 @@ def _load_env_file(path: Path | str) -> None:
 
 
 @dataclass(frozen=True)
+class AgentBudget:
+    """The bounds on one claim's agent loop.
+
+    Bundled into one frozen value so the agent node takes a single
+    dependency rather than a dozen integers, and so a test can build a
+    deliberately tiny budget (`AgentBudget(max_iterations=1)`) without
+    constructing a whole `Settings`.
+
+    Every field is a hard stop, not an advisory hint: the loop returns a
+    verdict once any of them is reached, so a budget that is too small
+    produces a shallower investigation rather than a hung one.
+    """
+
+    max_iterations: int = 5
+    max_tool_calls: int = 8
+    max_corpus_queries: int = 3
+    max_web_queries: int = 3
+    no_progress_patience: int = 1
+    max_claims_per_text: int = 6
+    evidence_threshold: float = 0.7
+    critic_enabled: bool = True
+    max_input_chars: int = 20_000
+    graph_recursion_limit: int = 25
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> AgentBudget:
+        """Build a budget from application settings.
+
+        `allowed_tools` is absent on purpose: it narrows the tool
+        *catalogue* (`agent_tools.build_tool_specs`) rather than bounding
+        the loop, so it is threaded to the graph separately.
+        """
+        return cls(
+            max_iterations=max(1, settings.max_iterations),
+            max_tool_calls=max(1, settings.max_tool_calls),
+            max_corpus_queries=max(1, settings.max_corpus_queries),
+            max_web_queries=max(1, settings.max_search_queries),
+            no_progress_patience=max(1, settings.no_progress_patience),
+            max_claims_per_text=max(1, settings.max_claims_per_text),
+            evidence_threshold=settings.evidence_threshold,
+            critic_enabled=settings.critic_enabled,
+            max_input_chars=max(1, settings.max_input_chars),
+            graph_recursion_limit=max(1, settings.graph_recursion_limit),
+        )
+
+
+@dataclass(frozen=True)
 class Settings:
     """Typed application configuration, sourced from environment/.env."""
 
@@ -50,10 +97,26 @@ class Settings:
     search_provider: str = "mock"
     tavily_api_key: str = ""
 
-    max_iterations: int = 5
-    max_search_queries: int = 3
+    # --- Agent loop budget (per claim) ---
+    #
+    # These were declared but never read until the agent loop landed; they
+    # now bound one claim's tool-calling loop, and every one of them is a
+    # hard stop rather than an advisory hint.
+    max_iterations: int = 5  # model turns per claim
+    max_tool_calls: int = 8  # total tool calls per claim
+    max_corpus_queries: int = 3  # query_corpus calls per claim
+    max_search_queries: int = 3  # query_web calls per claim
+    no_progress_patience: int = 1  # iterations with no new evidence tolerated
+    max_claims_per_text: int = 6  # claims extracted before the rest are dropped
+    evidence_threshold: float = 0.7  # mean retrieval score treated as strong
+    critic_enabled: bool = True  # whether the critic tool is offered
+    max_input_chars: int = 20_000  # input text cap; the rest is truncated
+    graph_recursion_limit: int = 25  # LangGraph superstep backstop
+
+    # Operator-level narrowing of the tool catalogue. This can only ever
+    # remove a tool `RetrievalMode` already permits, never add one.
     allowed_tools: list[str] = field(
-        default_factory=lambda: ["search_web", "query_corpus"]
+        default_factory=lambda: ["query_corpus", "query_web", "critic"]
     )
 
     # Human approval before side-effecting tools (currently `store_document`).
@@ -141,9 +204,17 @@ def load_settings(env_file: Path | str | None = None) -> Settings:
         ),
         tavily_api_key=os.getenv("TAVILY_API_KEY", ""),
         max_iterations=_int(os.getenv("MAX_ITERATIONS"), 5),
+        max_tool_calls=_int(os.getenv("MAX_TOOL_CALLS"), 8),
+        max_corpus_queries=_int(os.getenv("MAX_CORPUS_QUERIES"), 3),
         max_search_queries=_int(os.getenv("MAX_SEARCH_QUERIES"), 3),
+        no_progress_patience=_int(os.getenv("NO_PROGRESS_PATIENCE"), 1),
+        max_claims_per_text=_int(os.getenv("MAX_CLAIMS_PER_TEXT"), 6),
+        evidence_threshold=_float(os.getenv("EVIDENCE_THRESHOLD"), 0.7),
+        critic_enabled=_bool(os.getenv("CRITIC_ENABLED"), True),
+        max_input_chars=_int(os.getenv("MAX_INPUT_CHARS"), 20_000),
+        graph_recursion_limit=_int(os.getenv("GRAPH_RECURSION_LIMIT"), 25),
         allowed_tools=_list(
-            os.getenv("ALLOWED_TOOLS"), ["search_web", "query_corpus"]
+            os.getenv("ALLOWED_TOOLS"), ["query_corpus", "query_web", "critic"]
         ),
         tool_approval_required=_bool(os.getenv("TOOL_APPROVAL_REQUIRED"), False),
         sqlite_path=os.getenv("DATABASE_URL", "data/truthlens.db")

@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Protocol, TypeVar, runtime_checkable
 
+from src.application.agent import AgentMessage, ModelTurn, ToolSpec
 from src.domain.interaction import Answer, Question
 from src.domain.models import (
     CorpusDocument,
@@ -74,6 +75,22 @@ class LLMPort(Protocol):
         *,
         temperature: float | None = None,
     ) -> T: ...
+
+    def complete_with_tools(
+        self,
+        messages: list[AgentMessage],
+        *,
+        tools: list[ToolSpec],
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+    ) -> ModelTurn:
+        """Return one turn that may request tool calls.
+
+        The agent loop reads a returned turn with no tool calls as the
+        model's final answer, so implementations must not fabricate tool
+        requests to fill the turn out.
+        """
+        ...
 
 
 @runtime_checkable
