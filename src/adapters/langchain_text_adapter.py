@@ -31,8 +31,10 @@ from src.application.interfaces import (
     PromptStore,
     UserInteractionPort,
 )
+from src.config import AgentBudget
 from src.domain.models import Investigation, RetrievalMode
 from src.infrastructure.checkpointer import resolve_checkpointer
+from src.infrastructure.pipeline.agent_tools import Critic
 from src.infrastructure.pipeline.graph import build_pipeline_graph
 from src.infrastructure.tool_gateway import ToolGateway
 from src.infrastructure.user_interaction import NonInteractiveUserInteraction
@@ -91,7 +93,7 @@ def pending_question(result: dict[str, Any]) -> dict[str, Any] | None:
 
 
 class LangChainTextAdapter(ClaimAnalysisWorkflow):
-    """Executes the compiled LangGraph pipeline for a claim."""
+    """Executes the compiled LangGraph pipeline for a text."""
 
     max_question_rounds = MAX_QUESTION_ROUNDS
 
@@ -105,10 +107,14 @@ class LangChainTextAdapter(ClaimAnalysisWorkflow):
         store: InvestigationStore | None = None,
         approval_enabled: bool = False,
         checkpointer: Any | None = None,
+        budget: AgentBudget | None = None,
+        critic: Critic | None = None,
+        allowed_tools: list[str] | None = None,
     ) -> None:
         self._interaction = interaction or NonInteractiveUserInteraction()
         self._store = store
         self._checkpointer = resolve_checkpointer(checkpointer)
+        self._budget = budget
         self._graphs = {
             mode: build_pipeline_graph(
                 llm,
@@ -119,6 +125,9 @@ class LangChainTextAdapter(ClaimAnalysisWorkflow):
                 store=self._store,
                 checkpointer=self._checkpointer,
                 approval_enabled=approval_enabled,
+                budget=budget,
+                critic=critic,
+                allowed_tools=allowed_tools,
             )
             for mode in RetrievalMode
         }
@@ -133,15 +142,23 @@ class LangChainTextAdapter(ClaimAnalysisWorkflow):
 
         Suspends on any node that asks the operator something, prompting and
         resuming until the graph reaches END. Returns the completed
-        `domain.Investigation` written by the pipeline's `finalize` node —
-        which is present whether or not the final `store_document` step was
-        approved.
+        `domain.Investigation` written by `combine_verdicts` — which is
+        present whether or not the final `save_verdict` step was approved.
+
+        The argument is named `claim` because that is the port's contract,
+        but the pipeline treats it as the submitted *text* and splits it
+        into claims itself. Both `claim` and `text` are seeded into the
+        state: `text_evidence` prefers `text` and falls back to `claim`,
+        so either key works.
         """
         result = run_with_interactions(
             self._graphs[mode],
             self._interaction,
-            {"claim": claim, "mode": mode},
-            {"configurable": {"thread_id": uuid.uuid4().hex}},
+            {"text": claim, "claim": claim, "mode": mode},
+            {
+                "configurable": {"thread_id": uuid.uuid4().hex},
+                "recursion_limit": (self._budget or AgentBudget()).graph_recursion_limit,
+            },
             max_rounds=self.max_question_rounds,
         )
         return result["investigation"]

@@ -8,6 +8,16 @@ worked claim:
 Run date: 2026-09-30 · Suite: stdlib `unittest`, static fixtures only (no network, no
 live Tavily key, no real corpus).
 
+> **Addendum, 2026-10-03 — the numbers below describe a suite that no longer exists in
+> this form.** The multi-claim rewrite removed the fixed `web_search` / `retrieve_evidence`
+> / `draft_verdict` nodes, and with them the 14 node-level cases in `test_tool_invocation.py`
+> and the whole of `test_web_search_node.py`. Cases 1.4–1.8, 2.4–2.6, 3.4, 4.1–4.3, 4.5 and
+> 5.8 in the tables below were deleted; the properties they guarded now live one layer down,
+> in `test_agent_tools.py` (does the handler contain a fault?) and `test_pipeline_nodes.py`
+> (does the agent loop survive it?). The counts are left as recorded rather than recomputed,
+> because this file is a snapshot of one dated run. See `tool-test-plan.md` for the current
+> state of each category.
+
 ## Headline
 
 | Metric | Value |

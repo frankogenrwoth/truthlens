@@ -1,4 +1,12 @@
-"""Failure-mode tests for tool invocation (categories 1-5).
+"""Failure-mode tests for the tools *behind* the agent (categories 1-5).
+
+These exercise the seam every tool call passes through — `ToolGateway`,
+the mode's permissions, and the Tavily response mapper — rather than any
+particular graph node. `analyze_claim` invokes these ports from inside its
+agent loop, so a fault here shows up as one failed tool call, not a
+crashed run; the loop-level behaviour that follows from it is asserted in
+`test_agent_tools.py` (does the handler contain it?) and
+`test_pipeline_nodes.py` (does the run survive it?).
 
 The human-approval category lives in `test_store_document_approval.py`;
 these cover normal invocation, missing params, unauthorized requests,
@@ -24,10 +32,6 @@ from src.domain.models import (
     WebSearchResult,
 )
 from src.domain.permissions import AgentExecutionContext, ToolPermissions
-from src.infrastructure.pipeline.nodes import (
-    build_retrieve_evidence_node,
-    build_web_search_node,
-)
 from src.infrastructure.search_client import MockSearchClient, TavilySearchClient
 from src.infrastructure.tool_gateway import ToolGateway
 
@@ -61,39 +65,11 @@ class _StubSearch:
         )
 
 
-class _EmptySearch:
-    def search(self, query: str, **_: Any) -> WebSearchResponse:
-        return WebSearchResponse(query=query, answer=None, results=[])
-
-
-class _UnavailableSearch:
-    """Stands in for Tavily timing out or the service being down."""
-
-    def __init__(self, error: Exception | None = None) -> None:
-        self.error = error or TimeoutError("read timed out")
-
-    def search(self, query: str, **_: Any) -> WebSearchResponse:
-        raise self.error
-
-
 class _StubCorpus:
     """The legislation corpus: authoritative, and silent on this claim."""
 
     def search(self, query: str, top_k: int = 5) -> list[dict[str, Any]]:
         return []
-
-
-class _StubCorpusWithHits:
-    def search(self, query: str, top_k: int = 5) -> list[dict[str, Any]]:
-        return [
-            {
-                "title": "Constitution of Uganda",
-                "source": "legislations/constitution.md",
-                "url": "https://ulii.org/constitution",
-                "text": "Article 5 names Kampala as the capital.",
-                "score": 0.71,
-            }
-        ]
 
 
 def _gateway(search: Any = None, corpus: Any = None) -> ToolGateway:
@@ -155,92 +131,6 @@ class NormalInvocationTest(unittest.TestCase):
         )
         self.assertEqual(seen["top_k"], 5)
 
-    def test_web_node_appends_to_existing_evidence(self) -> None:
-        from src.domain.models import EvidenceDocument
-
-        prior = EvidenceDocument(
-            title="Penal Code",
-            source="legislations/penal_code.md",
-            text="Assault is an offence.",
-            score=0.8,
-        )
-        out = build_web_search_node(_gateway())({
-            "claim": CLAIM,
-            "mode": RetrievalMode.GROUNDED,
-            "evidence": [prior],
-            "steps": 2,
-            "trace": [],
-        })
-        self.assertEqual(len(out["evidence"]), 2)
-        self.assertEqual(out["evidence"][0].source, "legislations/penal_code.md")
-        self.assertEqual(out["evidence"][1].source, "web_search")
-
-    def test_web_hit_is_tagged_with_web_provenance(self) -> None:
-        out = build_web_search_node(_gateway())({
-            "claim": CLAIM,
-            "mode": RetrievalMode.GROUNDED,
-            "evidence": [],
-            "steps": 0,
-            "trace": [],
-        })
-        self.assertEqual(out["evidence"][0].url, "https://example.org/museveni")
-        self.assertEqual(
-            out["evidence"][0].metadata["source_type"], "web_search"
-        )
-        self.assertEqual(out["evidence"][0].metadata["result_id"], "r1")
-
-    def test_search_answer_reaches_the_verdict_step(self) -> None:
-        out = build_web_search_node(_gateway())({
-            "claim": CLAIM,
-            "mode": RetrievalMode.GROUNDED,
-            "evidence": [],
-            "steps": 0,
-            "trace": [],
-        })
-        self.assertEqual(
-            out["web_answer"],
-            "Museveni was born on 15 September 1944, so he is 82.",
-        )
-
-    def test_hit_without_url_is_still_valid_evidence(self) -> None:
-        response = WebSearchResponse(
-            query=CLAIM,
-            answer=None,
-            results=[
-                WebSearchResult(
-                    title="Note without a link",
-                    url=None,
-                    content="Born 1944.",
-                    score=0.4,
-                )
-            ],
-        )
-
-        class _Returns:
-            def search(self, query: str, **_: Any) -> WebSearchResponse:
-                return response
-
-        out = build_web_search_node(_gateway(search=_Returns()))({
-            "claim": CLAIM,
-            "mode": RetrievalMode.GROUNDED,
-            "evidence": [],
-            "steps": 0,
-            "trace": [],
-        })
-        self.assertEqual(len(out["evidence"]), 1)
-        self.assertIsNone(out["evidence"][0].url)
-
-    def test_nodes_advance_steps_and_trace(self) -> None:
-        out = build_web_search_node(_gateway())({
-            "claim": CLAIM,
-            "mode": RetrievalMode.GROUNDED,
-            "evidence": [],
-            "steps": 1,
-            "trace": [],
-        })
-        self.assertEqual(out["steps"], 2)
-        self.assertEqual(out["trace"][-1]["node"], "web_search")
-
 
 # --- category 2: missing / invalid params ---------------------------------
 
@@ -259,44 +149,6 @@ class MissingParamsTest(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             TavilySearchClient(api_key="")
         self.assertIn("api_key is required", str(caught.exception))
-
-    def test_missing_claim_in_state_is_loud_not_silent(self) -> None:
-        # Retrieval must not degrade to [] here: a missing key is a wiring bug.
-        with self.assertRaises(KeyError):
-            build_retrieve_evidence_node(_gateway())({
-                "mode": RetrievalMode.CORPUS_ONLY,
-                "steps": 0,
-                "trace": [],
-            })
-
-    def test_empty_corpus_result_is_a_valid_answer(self) -> None:
-        out = build_retrieve_evidence_node(_gateway())({
-            "claim": CLAIM,
-            "mode": RetrievalMode.CORPUS_ONLY,
-            "steps": 0,
-            "trace": [],
-        })
-        self.assertEqual(out["evidence"], [])
-        self.assertEqual(out["steps"], 1)
-
-    def test_empty_evidence_drives_an_unverified_verdict(self) -> None:
-        from src.domain.models import VerdictCategory
-        from src.infrastructure.llm_client import MockLLMClient
-        from src.infrastructure.pipeline.nodes import build_draft_verdict_node
-        from src.infrastructure.prompt_loader import PromptLoader
-
-        node = build_draft_verdict_node(
-            MockLLMClient(model="mock"), PromptLoader()
-        )
-        out = node({
-            "claim": CLAIM,
-            "mode": RetrievalMode.GROUNDED,
-            "evidence": [],
-            "steps": 3,
-            "trace": [],
-        })
-        self.assertEqual(out["verdict"].category, VerdictCategory.UNVERIFIED)
-        self.assertIsNone(out["verdict"].confidence)
 
     def test_optional_hit_fields_fall_back_to_defaults(self) -> None:
         result = _tavily_returning({
@@ -340,17 +192,6 @@ class UnauthorizedRequestTest(unittest.TestCase):
             ToolPermissions(web_search=False, corpus_search=True),
         )
 
-    def test_web_node_reraises_a_permission_denial(self) -> None:
-        # Distinct from the catch-all: a denial is not a transport failure.
-        with self.assertRaises(PermissionError):
-            build_web_search_node(_gateway())({
-                "claim": CLAIM,
-                "mode": RetrievalMode.CORPUS_ONLY,
-                "evidence": [],
-                "steps": 0,
-                "trace": [],
-            })
-
     def test_denied_search_never_reaches_the_provider(self) -> None:
         search = _StubSearch()
         with self.assertRaises(PermissionError):
@@ -381,49 +222,6 @@ class UnauthorizedRequestTest(unittest.TestCase):
 
 
 class UnavailableServiceTest(unittest.TestCase):
-    def test_search_timeout_does_not_abort_the_node(self) -> None:
-        out = build_web_search_node(_gateway(search=_UnavailableSearch()))({
-            "claim": CLAIM,
-            "mode": RetrievalMode.GROUNDED,
-            "evidence": [],
-            "steps": 1,
-            "trace": [],
-        })
-        self.assertEqual(out["evidence"], [])
-        self.assertIsNone(out["web_answer"])
-        self.assertEqual(out["steps"], 2)  # still advanced
-
-    def test_generic_search_error_is_also_swallowed(self) -> None:
-        out = build_web_search_node(
-            _gateway(search=_UnavailableSearch(RuntimeError("provider 500")))
-        )({
-            "claim": CLAIM,
-            "mode": RetrievalMode.GROUNDED,
-            "evidence": [],
-            "steps": 0,
-            "trace": [],
-        })
-        self.assertEqual(out["evidence"], [])
-
-    def test_web_outage_keeps_the_corpus_half_of_the_run(self) -> None:
-        from src.domain.models import EvidenceDocument
-
-        prior = EvidenceDocument(
-            title="Constitution",
-            source="legislations/constitution.md",
-            text="Article 5.",
-            score=0.7,
-        )
-        out = build_web_search_node(_gateway(search=_UnavailableSearch()))({
-            "claim": CLAIM,
-            "mode": RetrievalMode.GROUNDED,
-            "evidence": [prior],
-            "steps": 0,
-            "trace": [],
-        })
-        self.assertEqual(len(out["evidence"]), 1)
-        self.assertEqual(out["evidence"][0].source, "legislations/constitution.md")
-
     def test_missing_corpus_store_returns_empty_rather_than_raising(self) -> None:
         from src.infrastructure.embedding_client import MockEmbeddingClient
         from src.infrastructure.vector_corpus import EmbeddingCorpusRetriever
@@ -437,34 +235,6 @@ class UnavailableServiceTest(unittest.TestCase):
             embedder=MockEmbeddingClient(model="mock", dimensions=384),
         )
         self.assertEqual(retriever.search(CLAIM), [])
-
-    def test_both_sources_down_yields_unverified_not_a_verdict(self) -> None:
-        from src.domain.models import VerdictCategory
-        from src.infrastructure.llm_client import MockLLMClient
-        from src.infrastructure.pipeline.nodes import build_draft_verdict_node
-        from src.infrastructure.prompt_loader import PromptLoader
-
-        evidence = build_web_search_node(
-            _gateway(search=_UnavailableSearch())
-        )({
-            "claim": CLAIM,
-            "mode": RetrievalMode.GROUNDED,
-            "evidence": [],
-            "steps": 0,
-            "trace": [],
-        })["evidence"]
-
-        out = build_draft_verdict_node(
-            MockLLMClient(model="mock"), PromptLoader()
-        )({
-            "claim": CLAIM,
-            "mode": RetrievalMode.GROUNDED,
-            "evidence": evidence,
-            "steps": 3,
-            "trace": [],
-        })
-        self.assertEqual(out["verdict"].category, VerdictCategory.UNVERIFIED)
-        self.assertIn("No relevant evidence", out["verdict"].explanation)
 
     def test_store_write_failure_does_not_discard_the_verdict(self) -> None:
         import tempfile
@@ -505,7 +275,7 @@ class UnavailableServiceTest(unittest.TestCase):
             })
         self.assertEqual(out["store_status"], "failed")
         self.assertIsNone(out["store_record_id"])
-        self.assertEqual(out["steps"], 6)  # the run itself continues
+        self.assertEqual(out["steps"], 1)  # the run itself continues
 
 
 # --- category 5: unexpected tool response ---------------------------------
@@ -562,27 +332,6 @@ class UnexpectedResponseTest(unittest.TestCase):
     def test_GAP_non_numeric_response_time_raises(self) -> None:
         with self.assertRaises(ValueError):
             _tavily_returning({"response_time": "fast"}).search(CLAIM)
-
-    def test_a_gapped_payload_still_loses_only_the_web_evidence(self) -> None:
-        # The node's catch-all hides the defect from an end-to-end run, which
-        # is exactly why these gaps are easy to miss.
-        client = _tavily_returning({
-            "results": [{"url": "https://example.org/a", "score": "high"}]
-        })
-
-        class _ClientBacked:
-            def search(self, query: str, **_: Any) -> WebSearchResponse:
-                return client.search(query)
-
-        out = build_web_search_node(_gateway(search=_ClientBacked()))({
-            "claim": CLAIM,
-            "mode": RetrievalMode.GROUNDED,
-            "evidence": [],
-            "steps": 0,
-            "trace": [],
-        })
-        self.assertEqual(out["evidence"], [])
-        self.assertIsNone(out["web_answer"])
 
 
 # --- category 6 cross-check: the worked claim end to end ------------------
