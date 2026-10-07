@@ -24,6 +24,7 @@ from src.adapters.api.router import build_api_router
 from src.config import Settings, load_settings
 from src.container import Container
 from src.domain.models import RetrievalMode
+from src.infrastructure.user_interaction import ConsoleUserInteraction
 
 APP_NAME = "TruthLens"
 API_PREFIX = "/api/v1"
@@ -65,17 +66,72 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 app = create_app()
 
 
+def _format_claim_verdict(claim_verdict) -> list[str]:
+    """One sub-claim's verdict, its assessment and where it came from."""
+    lines: list[str] = []
+    confidence = (
+        f" ({claim_verdict.verdict.confidence:.2f})"
+        if claim_verdict.verdict.confidence is not None
+        else ""
+    )
+    lines.append(
+        f"  {claim_verdict.verdict.category.value.upper()}{confidence}"
+        f"  {claim_verdict.sub_claim.text}"
+    )
+    if claim_verdict.assessment:
+        lines.append(f"      {claim_verdict.assessment}")
+    sources: list[str] = []
+    for item in claim_verdict.evidence:
+        label = item.source or "source"
+        if label not in sources:
+            sources.append(label)
+    if sources:
+        lines.append(f"      evidence from: {', '.join(sources)}")
+    # Always shown when the loop stopped on a budget or an outage: a verdict
+    # reached without the search it wanted is weaker, and the reader cannot
+    # tell from the category alone.
+    if claim_verdict.stop_reason not in {"final_answer", ""}:
+        lines.append(f"      note: stopped on {claim_verdict.stop_reason}")
+    return lines
+
+
 def _format_investigation(result) -> str:
-    """Render a human-readable claim investigation report."""
+    """Render a human-readable investigation report.
+
+    A submission is now split into sub-claims and each one is judged on its
+    own, so the report leads with those verdicts rather than with a single
+    aggregate: a reader asking "is this text true" needs to see which
+    specific assertions held and which did not, and the aggregate category
+    alone ("MIXED") says nothing about either.
+    """
     lines: list[str] = []
     rule = "─" * 64
     lines.append("═" * 64)
-    lines.append("TruthLens claim report")
+    lines.append("TruthLens investigation report")
     lines.append("═" * 64)
-    lines.append(f"Claim     : {result.claim.text}")
+    lines.append(f"Text      : {result.claim.text}")
     lines.append(f"Mode      : {result.mode.value}")
     lines.append(f"Status    : {result.status.value}")
     lines.append(f"Steps     : {result.steps_taken}")
+    if result.text_evidence is not None and result.text_evidence.truncated:
+        # Never silently: a verdict about a truncated text is a verdict
+        # about part of it.
+        lines.append(
+            f"Truncated : yes ({result.text_evidence.char_count} chars "
+            f"-> {len(result.text_evidence.text)} kept)"
+        )
+    if result.sub_claims:
+        lines.append(rule)
+        lines.append(f"Claims ({len(result.sub_claims)})")
+        lines.append(rule)
+        for claim in result.sub_claims:
+            lines.append(f"  {claim.claim_id}. {claim.text}")
+    if result.claim_verdicts:
+        lines.append(rule)
+        lines.append("Per-claim verdicts")
+        lines.append(rule)
+        for claim_verdict in result.claim_verdicts:
+            lines.extend(_format_claim_verdict(claim_verdict))
     if result.analysis is not None:
         lines.append(rule)
         lines.append("Analysis")
@@ -143,9 +199,12 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--host", default=None, help="override APP_HOST")
     parser.add_argument("--port", type=int, default=None, help="override APP_PORT")
     parser.add_argument(
-        "--json",
+        "--report",
         action="store_true",
-        help="print the raw investigation JSON instead of a formatted report",
+        help=(
+            "print the human-readable report instead of the raw "
+            "investigation JSON (a CLI run prints raw JSON by default)"
+        ),
     )
     parser.add_argument(
         "--mode",
@@ -156,9 +215,23 @@ def main(argv: list[str] | None = None) -> None:
             "corpus-only (corpus only)"
         ),
     )
+    parser.add_argument(
+        "--approve-tools",
+        dest="approve_tools",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help=(
+            "ask before running side-effecting tools such as saving the "
+            "investigation (default: TOOL_APPROVAL_REQUIRED)"
+        ),
+    )
     args = parser.parse_args(argv)
 
     settings = load_settings()
+    if args.approve_tools is not None:
+        settings = dataclasses.replace(
+            settings, tool_approval_required=args.approve_tools
+        )
 
     if args.serve or (args.claim is None and not sys.stdin.isatty()):
         import uvicorn
@@ -178,6 +251,10 @@ def main(argv: list[str] | None = None) -> None:
 
     container = Container()
     container.settings.override(settings)
+    # A CLI run has a terminal to prompt on, so side-effecting tools may
+    # ask for approval. The container default stays non-interactive because
+    # the same container backs the HTTP server.
+    container.user_interaction.override(ConsoleUserInteraction())
     if container.service() is None:
         print("ERROR: Claim-verification workflow is not available — nothing to run.",
               file=sys.stderr)
@@ -186,10 +263,14 @@ def main(argv: list[str] | None = None) -> None:
         args.claim,
         mode=RetrievalMode(args.mode),
     )
-    if args.json:
-        print(json.dumps(dataclasses.asdict(result), indent=2, default=str))
-    else:
+    # Raw JSON by default, report on request. The formatter is a lossy view:
+    # it drops `stop_reason`, `tool_calls` and the raw text, which are what
+    # you actually need while tuning the agent's budgets. `--report` is still
+    # there for when a human is the reader.
+    if args.report:
         print(_format_investigation(result))
+    else:
+        print(json.dumps(dataclasses.asdict(result), indent=2, default=str))
 
 
 if __name__ == "__main__":  # pragma: no cover
