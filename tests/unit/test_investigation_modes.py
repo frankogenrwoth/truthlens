@@ -3,13 +3,71 @@
 from __future__ import annotations
 
 import unittest
+from typing import Any
 
 from src.adapters.langchain_text_adapter import LangChainTextAdapter
+from src.application.agent import ModelTurn, ToolCall
 from src.domain.models import RetrievalMode, WebSearchResponse, WebSearchResult
 from src.domain.permissions import AgentExecutionContext, ToolPermissions
-from src.infrastructure.llm_client import MockLLMClient
 from src.infrastructure.prompt_loader import PromptLoader
 from src.infrastructure.tool_gateway import ToolGateway
+
+#: A model that always asks for both retrieval tools before answering, so
+#: the mode — not the model — decides which one actually runs.
+_ASKS_FOR_EVERYTHING = [
+    ModelTurn(tool_calls=[ToolCall(id="c1", name="query_corpus", arguments={"query": "Kampala"})]),
+    ModelTurn(tool_calls=[ToolCall(id="w1", name="query_web", arguments={"query": "Kampala"})]),
+    ModelTurn(
+        content=(
+            '{"category": "supported", "confidence": 0.9,'
+            ' "assessment": "Both sources name Kampala as the capital."}'
+        )
+    ),
+]
+
+
+class _ScriptedPipelineLLM:
+    """An `LLMPort` that drives the whole pipeline deterministically.
+
+    Dispatches on the requested schema, which is clearer than a single
+    replay queue: the extractor, the critic and the summary each have
+    their own response and none of them can consume another's turn.
+    """
+
+    model = "scripted-pipeline"
+
+    def __init__(self, *, claims: list[dict[str, Any]] | None = None) -> None:
+        self.claims = claims if claims is not None else [
+            {"text": "Kampala is the capital", "source_span": "Kampala is the capital"}
+        ]
+        self.turns = 0
+
+    def complete_structured(
+        self, messages: Any, response_model: Any, **_: Any
+    ) -> Any:
+        name = response_model.__name__
+        if name == "ClaimExtractionModel":
+            return response_model(claims=[dict(item) for item in self.claims])
+        if name == "SummaryModel":
+            return response_model(summary="The text is accurate.")
+        # The critic: "yes, that is enough" — advisory, so it does not
+        # change how the loop stops.
+        return response_model(sufficient=True, gaps=[], next_query_hint="")
+
+    def complete_with_tools(
+        self, messages: Any, *, tools: Any, **_: Any
+    ) -> ModelTurn:
+        index = min(self.turns, len(_ASKS_FOR_EVERYTHING) - 1)
+        self.turns += 1
+        return _ASKS_FOR_EVERYTHING[index]
+
+    def complete_text(self, messages: Any) -> str:  # pragma: no cover - unused
+        return ""
+
+
+def _greedy_agent() -> _ScriptedPipelineLLM:
+    return _ScriptedPipelineLLM()
+
 
 
 class _TrackingRetriever:
@@ -98,37 +156,71 @@ class ToolGatewayTest(unittest.TestCase):
 
 
 class RetrievalModePipelineTest(unittest.TestCase):
-    def setUp(self) -> None:
-        self.retriever = _TrackingRetriever()
-        self.search = _TrackingSearch()
-        self.adapter = LangChainTextAdapter(
-            llm=MockLLMClient(model="mock"),
-            prompts=PromptLoader(),
-            tools=ToolGateway(search=self.search, corpus=self.retriever),
+    """The mode decides which tools the agent is offered.
+
+    The graph is now the same shape in every mode — retrieval is
+    model-driven rather than a fixed chain of nodes — so the mode's job
+    narrowed to one thing: which tools appear in the catalogue the model
+    sees. These tests script a model that asks for *both* retrieval
+    tools and assert on what actually reached each provider, which is the
+    outcome that matters.
+    """
+
+    def _adapter(self) -> tuple[LangChainTextAdapter, _TrackingRetriever, _TrackingSearch]:
+        retriever = _TrackingRetriever()
+        search = _TrackingSearch()
+        return (
+            LangChainTextAdapter(
+                llm=_greedy_agent(),
+                prompts=PromptLoader(),
+                tools=ToolGateway(search=search, corpus=retriever),
+            ),
+            retriever,
+            search,
         )
 
     def test_grounded_uses_corpus_and_web(self) -> None:
-        inv = self.adapter.run("Kampala is the capital", mode=RetrievalMode.GROUNDED)
+        adapter, retriever, search = self._adapter()
+        inv = adapter.run("Kampala is the capital", mode=RetrievalMode.GROUNDED)
         self.assertEqual(inv.mode, RetrievalMode.GROUNDED)
-        self.assertEqual(self.retriever.calls, 1)
-        self.assertEqual(self.search.calls, 1)
+        self.assertEqual(retriever.calls, 1)
+        self.assertEqual(search.calls, 1)
         sources = {item.source for item in inv.evidence}
         self.assertIn("corpus/demo.md", sources)
         self.assertIn("web_search", sources)
 
     def test_ungrounded_skips_corpus(self) -> None:
-        inv = self.adapter.run("Kampala is the capital", mode=RetrievalMode.UNGROUNDED)
+        adapter, retriever, search = self._adapter()
+        inv = adapter.run("Kampala is the capital", mode=RetrievalMode.UNGROUNDED)
         self.assertEqual(inv.mode, RetrievalMode.UNGROUNDED)
-        self.assertEqual(self.retriever.calls, 0)
-        self.assertEqual(self.search.calls, 1)
+        self.assertEqual(retriever.calls, 0)
+        self.assertEqual(search.calls, 1)
         self.assertTrue(all(item.source == "web_search" for item in inv.evidence))
 
     def test_corpus_only_skips_web(self) -> None:
-        inv = self.adapter.run("Kampala is the capital", mode=RetrievalMode.CORPUS_ONLY)
+        adapter, retriever, search = self._adapter()
+        inv = adapter.run("Kampala is the capital", mode=RetrievalMode.CORPUS_ONLY)
         self.assertEqual(inv.mode, RetrievalMode.CORPUS_ONLY)
-        self.assertEqual(self.retriever.calls, 1)
-        self.assertEqual(self.search.calls, 0)
+        self.assertEqual(retriever.calls, 1)
+        self.assertEqual(search.calls, 0)
         self.assertTrue(all(item.source != "web_search" for item in inv.evidence))
+
+    def test_a_denied_tool_call_is_refused_rather_than_dispatched(self) -> None:
+        # The scripted model asks for query_web in every mode. In
+        # corpus-only it must be refused in the transcript, not silently
+        # ignored — a reader of the trace should see why nothing came
+        # back from the web.
+        adapter, _, search = self._adapter()
+        inv = adapter.run("Kampala is the capital", mode=RetrievalMode.CORPUS_ONLY)
+        self.assertEqual(search.calls, 0)
+        refusals = [
+            call
+            for claim_verdict in inv.claim_verdicts
+            for call in claim_verdict.tool_calls
+            if call["name"] == "query_web" and not call["ok"]
+        ]
+        self.assertTrue(refusals)
+        self.assertIn("not available", refusals[0]["error"])
 
 
 if __name__ == "__main__":  # pragma: no cover

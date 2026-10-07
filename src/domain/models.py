@@ -37,10 +37,80 @@ class VerdictCategory(str, enum.Enum):
 
 
 @dataclass(frozen=True)
+class TextEvidence:
+    """The submitted text, normalized, as the pipeline's evidence substrate.
+
+    The pipeline's input is a *text*, not a single claim, so this is the
+    entry-point value `text_evidence` produces. `text` is what downstream
+    nodes read; `raw_text` is kept verbatim so a stored investigation can
+    be traced back to exactly what was submitted.
+
+    `content_hash` is the sha256 of the normalized text, which gives a
+    stable identity for deduplication and idempotent re-runs.
+    `truncated` records that `max_input_chars` clipped `text`, so a
+    reader never mistakes a clipped document for a whole one.
+    """
+
+    text: str
+    raw_text: str
+    char_count: int = 0
+    truncated: bool = False
+    content_hash: str = ""
+
+
+@dataclass(frozen=True)
 class Claim:
     """A factual claim submitted for verification."""
 
     text: str
+
+
+@dataclass(frozen=True)
+class SubClaim:
+    """One atomic, independently verifiable assertion extracted from a text.
+
+    A submitted text usually asserts several things at once. `claim_id` is
+    assigned by `extract_claims` and stays stable for the rest of the run,
+    so a per-claim verdict and its trace always point back at the same
+    assertion. `source_span` is the sentence it was lifted from, which is
+    what makes the verdict auditable against the original text.
+    """
+
+    claim_id: str
+    text: str
+    source_span: str | None = None
+    entities: list[str] = field(default_factory=list)
+    search_hints: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class ClaimVerdict:
+    """The verdict on one sub-claim, with the evidence gathered for it.
+
+    Evidence is held per-claim rather than pooled: each assertion was
+    investigated on its own queries, so a document verdict aggregates
+    judgments, never a merged pile of hits. `assessment` is the model's
+    prose on how the evidence bears on the claim — the *explanation*
+    that reaches a reader is composed from this and the claim text, so
+    the claim is always restated verbatim and never paraphrased.
+
+    `tool_calls` is the run's trace for this claim, and `stop_reason`
+    names the condition that ended its agent loop, so a verdict is
+    explainable after the fact.
+    """
+
+    sub_claim: SubClaim
+    verdict: Verdict
+    assessment: str = ""
+    evidence: list[EvidenceDocument] = field(default_factory=list)
+    tool_calls: list[dict[str, object]] = field(default_factory=list)
+    iterations: int = 0
+    stop_reason: str = ""
+
+    @property
+    def claim_statement(self) -> str:
+        """The verbatim assertion this verdict is about."""
+        return self.sub_claim.text
 
 
 @dataclass(frozen=True)
@@ -54,7 +124,14 @@ class ClaimAnalysis:
 
 @dataclass(frozen=True)
 class Investigation:
-    """Aggregate root for a single claim-verification run."""
+    """Aggregate root for one text-verification run.
+
+    `verdict` is the document-level assessment and `claim_verdicts` holds
+    the per-sub-claim judgments it was aggregated from, in claim order.
+    `evidence` is the deduplicated union across those judgments, kept for
+    convenience — the authoritative evidence for a claim is the one on its
+    own `ClaimVerdict`.
+    """
 
     id: str
     claim: Claim
@@ -66,6 +143,9 @@ class Investigation:
     analysis: ClaimAnalysis | None = None
     verdict: Verdict | None = None
     evidence: list[EvidenceDocument] = field(default_factory=list)
+    text_evidence: TextEvidence | None = None
+    sub_claims: list[SubClaim] = field(default_factory=list)
+    claim_verdicts: list[ClaimVerdict] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
