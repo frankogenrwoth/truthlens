@@ -113,6 +113,34 @@ class HistoricalCaseMatchingTest(unittest.TestCase):
         self.assertNotIn("old-relevant", [c.id for c in self.store.list_memory_candidates(now=NOW)])
         self.assertEqual(self.ids(), ["old-relevant"])
 
+    def test_consent_required_and_revocation_immediately_applies(self) -> None:
+        self.save("case", allowed=False)
+        self.assertEqual(self.search(), [])
+        self.store.set_memory_reuse_permission("case", allowed=True)
+        self.assertEqual(self.ids(), ["case"])
+        # A separate connection models an operator updating permission.
+        with SqliteInvestigationStore(self.store.db_path) as other:
+            other.set_memory_reuse_permission("case", allowed=False)
+        self.assertEqual(self.search(), [])
+
+    def test_deleted_and_tombstoned_cases_are_excluded(self) -> None:
+        self.save("deleted")
+        self.store.delete("deleted")
+        self.save("protected")
+        self.store._raw.execute("INSERT INTO investigation_tombstones VALUES ('protected')")
+        self.store._raw.commit()
+        self.save("live")
+        self.assertEqual(self.ids(), ["live"])
+
+    def test_invalid_permissions_and_missing_ids_keep_shared_eligibility(self) -> None:
+        self.save("bad-consent")
+        self.save(" ")
+        self.store._raw.execute("PRAGMA ignore_check_constraints=ON")
+        self.store._raw.execute("UPDATE investigations SET memory_reuse_allowed=2 WHERE record_id='bad-consent'")
+        self.store._raw.execute("PRAGMA ignore_check_constraints=OFF")
+        self.store._raw.commit()
+        self.assertEqual(self.search(), [])
+
     def test_unicode_casefold_and_canonical_equivalence(self) -> None:
         self.save("unicode", "Straße CAFÉ ＣＯＦＦＥＥ Nairobi")
         match = self.search("STRASSE cafe\u0301 coffee NAIROBI")[0]
