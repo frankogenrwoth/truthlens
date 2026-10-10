@@ -15,6 +15,7 @@ from src.application.agent import AgentMessage, ModelTurn, ToolSpec
 from src.domain.interaction import Answer, Question
 from src.domain.models import (
     CorpusDocument,
+    HistoricalCaseMatch,
     Investigation,
     RetrievalMode,
     WebSearchResponse,
@@ -214,6 +215,16 @@ class InvestigationStore(Protocol):
 
     def list_memory_candidates(self, *, now: datetime | None = None) -> list[Investigation]:
         """Return at most five consented, unexpired cases for contextual reuse."""
+        ...
+
+    def search_memory_cases(
+        self, claim_text: str, *, now: datetime | None = None
+    ) -> list[HistoricalCaseMatch]:
+        """Rank all eligible claims; return at most five contextual leads.
+
+        Order by distinct keyword overlap, newest UTC creation time, then ID.
+        Historical matches never establish the truth of the submitted claim.
+        """
         ...
 
     def delete(self, record_id: str) -> bool:
