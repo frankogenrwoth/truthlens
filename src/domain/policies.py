@@ -11,6 +11,19 @@ from src.domain.models import Investigation
 INVESTIGATION_RETENTION = timedelta(days=90)
 
 
+def is_creation_timestamp_provably_expired(
+    created_at: datetime, *, now: datetime | None = None
+) -> bool:
+    """Prove 90-day expiration; ambiguous naive timestamps return false."""
+    current = now if now is not None else datetime.now(timezone.utc)
+    if current.utcoffset() is None:
+        raise ValueError("now must be timezone-aware")
+    if created_at.utcoffset() is None:
+        return False
+    elapsed = current.astimezone(timezone.utc) - created_at.astimezone(timezone.utc)
+    return elapsed >= INVESTIGATION_RETENTION
+
+
 def is_investigation_expired(
     investigation: Investigation, *, now: datetime | None = None
 ) -> bool:
@@ -20,14 +33,8 @@ def is_investigation_expired(
     eligibility. This does not assign it a timezone or authorize deletion.
     An injected clock must be timezone-aware; offsets are normalized to UTC.
     """
-    current = now if now is not None else datetime.now(timezone.utc)
-    if current.utcoffset() is None:
-        raise ValueError("now must be timezone-aware")
-    created_at = investigation.created_at
-    if created_at.utcoffset() is None:
-        return True
-    elapsed = current.astimezone(timezone.utc) - created_at.astimezone(timezone.utc)
-    return elapsed >= INVESTIGATION_RETENTION
+    expired = is_creation_timestamp_provably_expired(investigation.created_at, now=now)
+    return investigation.created_at.utcoffset() is None or expired
 
 
 def is_investigation_memory_eligible(
