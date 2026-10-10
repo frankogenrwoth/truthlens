@@ -22,6 +22,15 @@ Rather than presenting claims as simply "true" or "false," TruthLens classifies 
 - **Explainable Verdicts** — Evidence-backed assessments with source citations
 - **Investigation Memory** — Tracks previous investigations for continuity
 
+Investigation retention is 90 days from the original persisted `created_at`.
+Trusted application callers can explicitly invoke
+`store.cleanup_expired(now=aware_datetime)` (or omit `now` to use current UTC).
+Cleanup deletes provably expired cases regardless of memory-reuse consent;
+invalid or timezone-naive legacy creation timestamps remain stored. Cleanup
+requires explicit invocation until scheduling is implemented. Ordinary saves
+preserve the original timestamp; protection against reusing deleted IDs is
+still pending.
+
 ## Tech Stack
 
 - **Backend:** Python, FastAPI
