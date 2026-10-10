@@ -24,7 +24,7 @@ import json
 import sqlite3
 from contextlib import AbstractContextManager
 from dataclasses import asdict, is_dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -82,7 +82,7 @@ _ADDED_COLUMNS: tuple[tuple[str, str], ...] = (
 
 
 def _now() -> str:
-    return datetime.now().isoformat(timespec="seconds")
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def _dumps(value: Any) -> str:
