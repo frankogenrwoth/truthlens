@@ -329,7 +329,8 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
 
         The record id is the investigation's own id, so re-saving an
         updated run replaces the earlier snapshot instead of appending a
-        duplicate.
+        duplicate. Inserts retain the supplied `created_at`; upserts preserve
+        the original persisted timestamp as the retention anchor.
 
         Inserts persist the supplied consent flag (false by default). Upserts
         preserve stored consent, even when this object has a stale flag;
@@ -348,7 +349,6 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
                 "  mode = excluded.mode, "
                 "  status = excluded.status, "
                 "  steps_taken = excluded.steps_taken, "
-                "  created_at = excluded.created_at, "
                 "  completed_at = excluded.completed_at, "
                 "  analysis_json = excluded.analysis_json, "
                 "  verdict_json = excluded.verdict_json, "
