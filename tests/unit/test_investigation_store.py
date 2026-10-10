@@ -7,8 +7,9 @@ import tempfile
 import unittest
 from contextlib import closing
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 from src.domain.models import (
     Claim,
@@ -197,6 +198,54 @@ class SqliteInvestigationStoreTest(unittest.TestCase):
         self.store.save(investigation)
         self.assertIs(self.store.get(investigation.id).memory_reuse_allowed, False)
         self.assertIs(self.store.list()[0].memory_reuse_allowed, False)
+
+    def test_insert_preserves_supplied_utc_creation_timestamp(self) -> None:
+        self.store.save(_investigation())
+        loaded = self.store.get("inv-1")
+        self.assertEqual(loaded.created_at, NOW)
+        self.assertEqual(loaded.created_at.utcoffset(), timedelta(0))
+        row = self.store._raw.execute(
+            "SELECT created_at, stored_at FROM investigations WHERE record_id = ?",
+            ("inv-1",),
+        ).fetchone()
+        self.assertEqual(row["created_at"], NOW.isoformat())
+        stored_at = datetime.fromisoformat(row["stored_at"])
+        self.assertIsNotNone(stored_at.tzinfo)
+        self.assertEqual(stored_at.utcoffset(), timedelta(0))
+
+    def test_upsert_preserves_original_creation_and_consent_while_updating_payload(self) -> None:
+        original = _multi_claim_investigation()
+        first_stored = "2026-09-30T10:00:01+00:00"
+        last_stored = "2026-10-01T10:00:01+00:00"
+        with patch("src.infrastructure.investigation_store._now", return_value=first_stored):
+            self.store.save(original)
+        self.store.set_memory_reuse_permission(original.id, allowed=True)
+        updated = replace(
+            original,
+            created_at=NOW + timedelta(days=1),
+            completed_at=NOW + timedelta(days=1, minutes=1),
+            claim=Claim(text="Updated claim"),
+            status=InvestigationStatus.FAILED,
+            mode=RetrievalMode.CORPUS_ONLY,
+            steps_taken=12,
+            analysis=ClaimAnalysis(claim_summary="Updated analysis"),
+            verdict=Verdict(category=VerdictCategory.UNVERIFIED),
+            evidence=[], text_evidence=None, sub_claims=[], claim_verdicts=[],
+        )
+        with patch("src.infrastructure.investigation_store._now", return_value=last_stored):
+            self.store.save(updated)
+        expected = replace(updated, created_at=NOW, memory_reuse_allowed=True)
+        self.assertEqual(self.store.get(original.id), expected)
+        self.assertEqual(self.store.list(), [expected])
+        row = self.store._raw.execute(
+            "SELECT created_at, stored_at FROM investigations WHERE record_id = ?",
+            (original.id,),
+        ).fetchone()
+        self.assertEqual(row["created_at"], NOW.isoformat())
+        self.assertEqual(row["stored_at"], last_stored)
+        self.store.close()
+        self.store.open()
+        self.assertEqual(self.store.get(original.id), expected)
 
     def test_delete_removes_the_case_from_get_list_and_count(self) -> None:
         self.store.save(_multi_claim_investigation())
@@ -621,6 +670,22 @@ class SchemaMigrationTest(unittest.TestCase):
         loaded = self.store.get("inv-new")
         assert loaded is not None
         self.assertEqual(len(loaded.claim_verdicts), 2)
+
+    def test_upsert_preserves_legacy_naive_creation_timestamp_verbatim(self) -> None:
+        loaded = self.store.get("old")
+        original = loaded.created_at
+        self.assertIsNone(original.tzinfo)
+        self.store.save(replace(loaded, created_at=NOW, claim=Claim(text="Updated legacy")))
+        self.store.close()
+        self.store.open()
+        restored = self.store.get("old")
+        self.assertEqual(restored.created_at, original)
+        self.assertIsNone(restored.created_at.tzinfo)
+        self.assertEqual(restored.claim.text, "Updated legacy")
+        row = self.store._raw.execute(
+            "SELECT created_at FROM investigations WHERE record_id = 'old'"
+        ).fetchone()
+        self.assertEqual(row["created_at"], "2026-01-01T00:00:00")
 
     def test_migration_is_idempotent(self) -> None:
         self.store.open()
