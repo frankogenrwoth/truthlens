@@ -66,6 +66,21 @@ class Claim:
 
 
 @dataclass(frozen=True)
+class HistoricalCaseMatch:
+    """Untrusted contextual lead requiring independent verification.
+
+    Deliberately excludes historical verdicts, evidence and agent payloads.
+    The score counts distinct meaningful terms shared with the new claim.
+    """
+
+    record_id: str
+    claim: Claim
+    created_at: datetime
+    score: int
+    matched_terms: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class SubClaim:
     """One atomic, independently verifiable assertion extracted from a text.
 
