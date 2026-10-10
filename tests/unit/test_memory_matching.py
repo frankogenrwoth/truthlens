@@ -84,6 +84,18 @@ class HistoricalCaseMatchingTest(unittest.TestCase):
         self.assertEqual([m.record_id for m in matches], ["strong", "weak"])
         self.assertEqual([m.score for m in matches], [3, 1])
 
+    def test_ties_use_utc_time_then_id_and_survive_reopening(self) -> None:
+        offset = timezone(timedelta(hours=3))
+        self.save("z", "coffee", created_at=NOW)
+        self.save("a", "coffee", created_at=NOW.astimezone(offset))
+        self.save("older", "coffee", created_at=(NOW - timedelta(seconds=1)).astimezone(offset))
+        expected = self.search("coffee")
+        self.assertEqual([m.record_id for m in expected], ["a", "z", "older"])
+        self.assertEqual(self.search("coffee"), expected)
+        self.store.close()
+        self.store.open()
+        self.assertEqual(self.search("coffee"), expected)
+
     def test_final_limit_follows_ranking_and_only_reads_small_projection(self) -> None:
         for index in range(15):
             self.save(f"weak-{index:02}", "coffee")
@@ -107,6 +119,13 @@ class HistoricalCaseMatchingTest(unittest.TestCase):
         self.assertEqual(match.score, 4)
         self.assertEqual(match.matched_terms, ("café", "coffee", "nairobi", "strasse"))
         self.assertEqual(meaningful_terms("東京，東京"), frozenset({"東京"}))
+
+    def test_query_terms_are_not_cached_across_searches(self) -> None:
+        self.save("coffee", "coffee")
+        self.save("rocket", "rocket")
+        self.assertEqual(self.ids("coffee"), ["coffee"])
+        self.assertEqual(self.ids("rocket"), ["rocket"])
+        self.assertEqual(self.ids("coffee"), ["coffee"])
 
 if __name__ == "__main__":
     unittest.main()
