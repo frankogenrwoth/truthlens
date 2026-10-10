@@ -63,6 +63,31 @@ class CleanupCommandTest(unittest.TestCase):
                       "deleted_count=3", "status=success"):
             self.assertIn(field, output)
 
+    def test_failures_are_nonzero_content_free_and_close_resources(self) -> None:
+        for operation in ("open", "cleanup_expired", "close"):
+            with self.subTest(operation=operation):
+                store = Mock()
+                store.cleanup_expired.return_value = 2
+                getattr(store, operation).side_effect = RuntimeError(PRIVATE)
+                with patch("src.cleanup_investigations.SqliteInvestigationStore", return_value=store):
+                    with self.assertLogs("src.cleanup_investigations", level="INFO") as logs:
+                        result = run_cleanup(self.path, now=NOW)
+                self.assertEqual(result.exit_code, 1)
+                store.close.assert_called_once()
+                self.assertNotIn(PRIVATE, str(logs.output))
+                self.assertIn("status=failure", str(logs.output))
+                if operation == "close":
+                    self.assertEqual(result.deleted_count, 2)
+                else:
+                    self.assertIsNone(result.deleted_count)
+
+    def test_missing_database_fails_without_creating_it(self) -> None:
+        absent = Path(self.tmp.name) / "missing" / "wrong.db"
+        with self.assertLogs("src.cleanup_investigations", level="ERROR"):
+            result = run_cleanup(absent, now=NOW)
+        self.assertEqual(result.exit_code, 1)
+        self.assertFalse(absent.parent.exists())
+
     def test_settings_database_is_respected_by_main(self) -> None:
         settings = Settings(sqlite_path=str(self.path))
         with patch("src.cleanup_investigations.load_settings", return_value=settings) as loader:
@@ -100,6 +125,47 @@ class CleanupCommandTest(unittest.TestCase):
             with patch("src.cleanup_investigations.SqliteInvestigationStore", return_value=store) as factory:
                 self.assertEqual(run_cleanup("investigations.db", now=NOW).exit_code, 0)
         factory.assert_called_once_with(self.path)
+
+    def test_bootstrap_failure_closes_partial_connection_and_allows_retry(self) -> None:
+        path = Path(self.tmp.name) / "bootstrap.db"
+        store = SqliteInvestigationStore(path)
+        connection = sqlite3.connect(path)
+        with patch("src.infrastructure.investigation_store.sqlite3.connect", return_value=connection):
+            with patch.object(store, "_migrate", side_effect=RuntimeError(PRIVATE)):
+                with self.assertRaises(RuntimeError):
+                    store.open()
+        self.assertIsNone(store._conn)
+        with self.assertRaises(sqlite3.ProgrammingError):
+            connection.execute("SELECT 1")
+        try:
+            store.open()
+            self.assertEqual(store.count(), 0)
+        finally:
+            store.close()
+
+    def test_close_releases_connection_even_when_final_commit_fails(self) -> None:
+        store = SqliteInvestigationStore(self.path)
+        connection = Mock()
+        connection.commit.side_effect = sqlite3.OperationalError(PRIVATE)
+        store._conn = connection
+        with self.assertRaises(sqlite3.OperationalError):
+            store.close()
+        connection.close.assert_called_once()
+        self.assertIsNone(store._conn)
+        store.close()
+        connection.close.assert_called_once()
+
+    def test_sqlite_contention_reports_failure_without_partial_deletion(self) -> None:
+        case = self.seed("old", NOW - timedelta(days=100))
+        self.store._raw.execute("BEGIN IMMEDIATE")
+        try:
+            with self.assertLogs("src.cleanup_investigations", level="ERROR"):
+                result = run_cleanup(self.path, now=NOW)
+            self.assertEqual(result.exit_code, 1)
+            self.assertEqual(self.store.get("old"), case)
+        finally:
+            self.store._raw.rollback()
+
 
 if __name__ == "__main__":
     unittest.main()
