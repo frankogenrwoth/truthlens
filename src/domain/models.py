@@ -146,6 +146,7 @@ class Investigation:
     text_evidence: TextEvidence | None = None
     sub_claims: list[SubClaim] = field(default_factory=list)
     claim_verdicts: list[ClaimVerdict] = field(default_factory=list)
+    memory_reuse_allowed: bool = False
 
 
 @dataclass(frozen=True)
