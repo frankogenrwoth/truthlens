@@ -103,5 +103,48 @@ class DeletedInvestigationIdProtectionTest(unittest.TestCase):
             "SELECT * FROM investigation_tombstones"
         ).fetchone()), ("case-1",))
 
+    def test_tombstone_failure_rolls_back_individual_deletion(self) -> None:
+        original = _case()
+        self.store.save(original)
+        self.store._raw.execute(
+            "CREATE TRIGGER refuse_protection BEFORE INSERT ON investigation_tombstones "
+            "BEGIN SELECT RAISE(ABORT, 'protection failure'); END"
+        )
+        self.store._raw.commit()
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "protection failure"):
+            self.store.delete(original.id)
+        self.assertEqual(self.store.get(original.id), original)
+        self.assertEqual(self._protected_ids(), [])
+        self.assertFalse(self.store._raw.in_transaction)
+
+    def test_failed_deletion_does_not_protect_a_live_id(self) -> None:
+        self.store.save(_case())
+        self.store._raw.execute(
+            "CREATE TRIGGER refuse_delete BEFORE DELETE ON investigations "
+            "BEGIN SELECT RAISE(ABORT, 'delete failure'); END"
+        )
+        self.store._raw.commit()
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "delete failure"):
+            self.store.delete("case-1")
+        self.assertEqual(self._protected_ids(), [])
+        self.store.save(replace(_case(), claim=Claim(text="Updated live case")))
+        self.assertEqual(self.store.get("case-1").claim.text, "Updated live case")
+
+    def test_cleanup_protection_failure_rolls_back_the_whole_batch(self) -> None:
+        for record_id in ("first", "second"):
+            self.store.save(replace(_case(record_id), created_at=NOW - timedelta(days=90)))
+        before = self.store.list()
+        self.store._raw.execute(
+            "CREATE TRIGGER refuse_second_protection BEFORE INSERT ON investigation_tombstones "
+            "WHEN NEW.record_id = 'second' "
+            "BEGIN SELECT RAISE(ABORT, 'protection failure'); END"
+        )
+        self.store._raw.commit()
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "protection failure"):
+            self.store.cleanup_expired(now=NOW)
+        self.assertEqual(self.store.list(), before)
+        self.assertEqual(self._protected_ids(), [])
+        self.assertFalse(self.store._raw.in_transaction)
+
 if __name__ == "__main__":
     unittest.main()
