@@ -133,5 +133,32 @@ class MemoryCandidateRetrievalTest(unittest.TestCase):
         self.store.open()
         self.assertEqual(self._ids(), expected)
 
+    def test_retrieval_preserves_all_rows_permissions_and_tombstones(self) -> None:
+        self._save_allowed("allowed")
+        self._save_allowed("expired", created_at=BOUNDARY)
+        self._save_allowed("deleted")
+        self.store.delete("deleted")
+        def snapshot() -> tuple:
+            return (
+                [tuple(row) for row in self.store._raw.execute(
+                    "SELECT * FROM investigations ORDER BY record_id")],
+                [tuple(row) for row in self.store._raw.execute(
+                    "SELECT * FROM investigation_tombstones ORDER BY record_id")],
+            )
+        before = snapshot()
+        self.assertEqual(self._ids(), ["allowed"])
+        self.assertEqual(snapshot(), before)
+        self.assertFalse(self.store._raw.in_transaction)
+
+    def test_default_clock_is_utc_and_naive_injected_time_is_rejected(self) -> None:
+        self._save_allowed("allowed")
+        with patch("src.infrastructure.investigation_store.datetime", wraps=datetime) as clock:
+            clock.now.return_value = NOW
+            self.assertEqual([case.id for case in self.store.list_memory_candidates()], ["allowed"])
+            clock.now.assert_called_once_with(timezone.utc)
+        with self.assertRaisesRegex(ValueError, "now must be timezone-aware"):
+            self.store.list_memory_candidates(now=NOW.replace(tzinfo=None))
+
+
 if __name__ == "__main__":
     unittest.main()
