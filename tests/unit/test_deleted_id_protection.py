@@ -130,6 +130,18 @@ class DeletedInvestigationIdProtectionTest(unittest.TestCase):
         self.store.save(replace(_case(), claim=Claim(text="Updated live case")))
         self.assertEqual(self.store.get("case-1").claim.text, "Updated live case")
 
+    def test_expiration_cleanup_protects_ids_against_fresh_timestamp_recreation(self) -> None:
+        expired = replace(_case(), created_at=NOW - timedelta(days=90))
+        self.store.save(expired)
+        self.assertEqual(self.store.cleanup_expired(now=NOW), 1)
+        self.store.close()
+        self.store.open()
+        self.assertEqual(self._protected_ids(), [expired.id])
+        for candidate in (expired, replace(expired, created_at=NOW)):
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "protected after deletion"):
+                self.store.save(candidate)
+        self.assertEqual(self.store.cleanup_expired(now=NOW), 0)
+
     def test_cleanup_protection_failure_rolls_back_the_whole_batch(self) -> None:
         for record_id in ("first", "second"):
             self.store.save(replace(_case(record_id), created_at=NOW - timedelta(days=90)))
@@ -145,6 +157,18 @@ class DeletedInvestigationIdProtectionTest(unittest.TestCase):
         self.assertEqual(self.store.list(), before)
         self.assertEqual(self._protected_ids(), [])
         self.assertFalse(self.store._raw.in_transaction)
+
+    def test_ambiguous_legacy_case_is_retained_until_explicitly_deleted(self) -> None:
+        legacy = replace(_case(), created_at=datetime(1970, 1, 1))
+        self.store.save(legacy)
+        self.assertEqual(self.store.cleanup_expired(now=NOW), 0)
+        self.assertEqual(self._protected_ids(), [])
+        self.store.save(replace(legacy, created_at=NOW))
+        self.assertEqual(self.store.get(legacy.id).created_at, legacy.created_at)
+        self.assertTrue(self.store.delete(legacy.id))
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "protected after deletion"):
+            self.store.save(legacy)
+
 
 if __name__ == "__main__":
     unittest.main()
