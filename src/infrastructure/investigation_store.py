@@ -68,6 +68,12 @@ CREATE INDEX IF NOT EXISTS idx_investigations_created
 CREATE TABLE IF NOT EXISTS investigation_tombstones (
     record_id TEXT PRIMARY KEY NOT NULL
 );
+CREATE TRIGGER IF NOT EXISTS remember_deleted_investigation_id
+    AFTER DELETE ON investigations
+    BEGIN
+        INSERT OR IGNORE INTO investigation_tombstones (record_id)
+            VALUES (OLD.record_id);
+    END;
 """
 
 #: Columns added after the table was first shipped. `CREATE TABLE IF NOT
