@@ -106,5 +106,32 @@ class MemoryCandidateRetrievalTest(unittest.TestCase):
         self.assertEqual(self._ids(), ["eligible"])
         self.assertIsNotNone(self.store.get("protected"))
 
+    def test_five_case_limit_is_applied_after_filtering_and_bounds_hydration(self) -> None:
+        for index in range(12):
+            self.store.save(_case(f"unconsented-{index}"))
+        for index in range(8):
+            self._save_allowed(f"eligible-{index}", created_at=NOW - timedelta(days=index+1))
+        self._save_allowed("expired", created_at=BOUNDARY)
+        self._save_allowed("naive", created_at=NOW.replace(tzinfo=None))
+        with patch.object(self.store, "_to_investigation", wraps=self.store._to_investigation) as restore:
+            ids = self._ids()
+            self.assertEqual(restore.call_count, 5)
+        self.assertEqual(ids, [f"eligible-{index}" for index in range(5)])
+        self.assertEqual(len(ids), len(set(ids)))
+
+    def test_utc_ordering_and_id_ties_are_stable_after_reopening(self) -> None:
+        self._save_allowed("z-tie")
+        self._save_allowed("a-tie", created_at=NOW.astimezone(timezone(timedelta(hours=3))))
+        self._save_allowed("older", created_at=(NOW - timedelta(seconds=1)).astimezone(
+            timezone(timedelta(hours=5)))
+        )
+        self._save_allowed("newest", created_at=NOW + timedelta(microseconds=1))
+        expected = ["newest", "a-tie", "z-tie", "older"]
+        self.assertEqual(self._ids(), expected)
+        self.assertEqual(self._ids(), expected)
+        self.store.close()
+        self.store.open()
+        self.assertEqual(self._ids(), expected)
+
 if __name__ == "__main__":
     unittest.main()
