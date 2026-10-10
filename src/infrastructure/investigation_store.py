@@ -42,6 +42,7 @@ from src.domain.models import (
     Verdict,
     VerdictCategory,
 )
+from src.domain.policies import is_creation_timestamp_provably_expired
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS investigations (
@@ -397,6 +398,42 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
             conn.rollback()
             raise
         return cursor.rowcount > 0
+
+    def cleanup_expired(self, *, now: datetime | None = None) -> int:
+        """Delete provably expired cases atomically; return the deletion count.
+
+        Requires explicit invocation; no scheduler or automatic cleanup runs.
+        Invalid or timezone-naive creation timestamps are retained. Consent,
+        completion time and last-save time never extend the retention period.
+        """
+        current = now if now is not None else datetime.now(timezone.utc)
+        if current.utcoffset() is None:
+            raise ValueError("now must be timezone-aware")
+        conn = self._raw
+        try:
+            # Lock before scanning so concurrent writes cannot replace a case
+            # between the eligibility check and its deletion.
+            conn.execute("BEGIN IMMEDIATE")
+            rows = conn.execute(
+                "SELECT record_id, created_at FROM investigations"
+            ).fetchall()
+            deleted = 0
+            for row in rows:
+                created_at = _parse_datetime(row["created_at"])
+                if created_at is None or not is_creation_timestamp_provably_expired(
+                    created_at, now=current
+                ):
+                    continue
+                cursor = conn.execute(
+                    "DELETE FROM investigations WHERE record_id = ?",
+                    (row["record_id"],),
+                )
+                deleted += cursor.rowcount
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        return deleted
 
     def set_memory_reuse_permission(self, record_id: str, *, allowed: bool) -> bool:
         """Record explicit operator consent, leaving payloads/timestamps intact."""
