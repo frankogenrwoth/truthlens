@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from src.domain.models import Claim, Investigation, InvestigationStatus
 from src.domain.policies import (
+    is_creation_timestamp_provably_expired,
     is_investigation_expired,
     is_investigation_memory_eligible,
 )
@@ -33,6 +34,15 @@ def _investigation(*, allowed: bool = False) -> Investigation:
 
 
 class InvestigationRetentionPolicyTest(unittest.TestCase):
+    def test_provable_expiration_requires_an_aware_creation_timestamp(self) -> None:
+        self.assertTrue(is_creation_timestamp_provably_expired(CREATED, now=EXPIRES))
+        self.assertFalse(is_creation_timestamp_provably_expired(
+            CREATED, now=EXPIRES - timedelta(seconds=1)
+        ))
+        self.assertFalse(is_creation_timestamp_provably_expired(
+            CREATED.replace(tzinfo=None), now=EXPIRES
+        ))
+
     def test_new_investigation_is_not_expired(self) -> None:
         self.assertFalse(is_investigation_expired(_investigation(), now=CREATED))
 
@@ -74,6 +84,10 @@ class InvestigationRetentionPolicyTest(unittest.TestCase):
             with self.subTest(check=check.__name__):
                 with self.assertRaisesRegex(ValueError, "now must be timezone-aware"):
                     check(_investigation(), now=CREATED.replace(tzinfo=None))
+        with self.assertRaisesRegex(ValueError, "now must be timezone-aware"):
+            is_creation_timestamp_provably_expired(
+                CREATED, now=CREATED.replace(tzinfo=None)
+            )
 
     def test_default_clock_uses_aware_utc(self) -> None:
         with patch("src.domain.policies.datetime", wraps=datetime) as clock:
