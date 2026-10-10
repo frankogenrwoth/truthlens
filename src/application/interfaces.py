@@ -204,14 +204,16 @@ class InvestigationStore(Protocol):
     never grants it.
     """
 
-    def save(self, investigation: Investigation) -> str: ...
+    def save(self, investigation: Investigation) -> str:
+        """Persist a case; previously deleted investigation IDs are rejected."""
+        ...
 
     def get(self, record_id: str) -> Investigation | None: ...
 
     def list(self, *, limit: int = 50) -> list[Investigation]: ...
 
     def delete(self, record_id: str) -> bool:
-        """Delete exactly this case; return false when the record is absent."""
+        """Delete and protect this case's ID; false when the record is absent."""
         ...
 
     def cleanup_expired(self, *, now: datetime | None = None) -> int:
