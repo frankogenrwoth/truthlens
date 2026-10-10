@@ -198,8 +198,9 @@ class UserInteractionPort(Protocol):
 class InvestigationStore(Protocol):
     """Port for persisting completed investigations (the side-effect tool).
 
-    `save` is a write: unlike every other port in this module it changes
-    external state, so callers gate it behind human approval.
+    `save` changes external state, so callers gate it behind storage approval.
+    Memory reuse is a separate, explicit operator decision; storage approval
+    never grants it.
     """
 
     def save(self, investigation: Investigation) -> str: ...
@@ -207,6 +208,10 @@ class InvestigationStore(Protocol):
     def get(self, record_id: str) -> Investigation | None: ...
 
     def list(self, *, limit: int = 50) -> list[Investigation]: ...
+
+    def set_memory_reuse_permission(self, record_id: str, *, allowed: bool) -> bool:
+        """Grant/revoke case reuse without changing its payload; false if absent."""
+        ...
 
 
 @runtime_checkable

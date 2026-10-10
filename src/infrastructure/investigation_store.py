@@ -58,7 +58,9 @@ CREATE TABLE IF NOT EXISTS investigations (
     sub_claims_json TEXT NOT NULL DEFAULT '[]',
     claim_verdicts_json TEXT NOT NULL DEFAULT '[]',
     text_json TEXT,
-    stored_at TEXT NOT NULL
+    stored_at TEXT NOT NULL,
+    memory_reuse_allowed INTEGER NOT NULL DEFAULT 0
+        CHECK (memory_reuse_allowed IN (0, 1))
 );
 CREATE INDEX IF NOT EXISTS idx_investigations_created
     ON investigations(created_at);
@@ -72,6 +74,10 @@ _ADDED_COLUMNS: tuple[tuple[str, str], ...] = (
     ("sub_claims_json", "TEXT NOT NULL DEFAULT '[]'"),
     ("claim_verdicts_json", "TEXT NOT NULL DEFAULT '[]'"),
     ("text_json", "TEXT"),
+    (
+        "memory_reuse_allowed",
+        "INTEGER NOT NULL DEFAULT 0 CHECK (memory_reuse_allowed IN (0, 1))",
+    ),
 )
 
 
@@ -258,7 +264,7 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
     _COLUMNS = (
         "record_id, claim_text, mode, status, steps_taken, created_at, "
         "completed_at, analysis_json, verdict_json, evidence_json, "
-        "sub_claims_json, claim_verdicts_json, text_json"
+        "sub_claims_json, claim_verdicts_json, text_json, memory_reuse_allowed"
     )
 
     def __init__(self, db_path: str | Path) -> None:
@@ -324,14 +330,19 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
         The record id is the investigation's own id, so re-saving an
         updated run replaces the earlier snapshot instead of appending a
         duplicate.
+
+        Inserts persist the supplied consent flag (false by default). Upserts
+        preserve stored consent, even when this object has a stale flag;
+        only `set_memory_reuse_permission` changes an existing case's consent.
         """
         try:
             self._raw.execute(
                 "INSERT INTO investigations "
                 "(record_id, claim_text, mode, status, steps_taken, created_at, "
                 " completed_at, analysis_json, verdict_json, evidence_json, "
-                " sub_claims_json, claim_verdicts_json, text_json, stored_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                " sub_claims_json, claim_verdicts_json, text_json, stored_at, "
+                " memory_reuse_allowed) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(record_id) DO UPDATE SET "
                 "  claim_text = excluded.claim_text, "
                 "  mode = excluded.mode, "
@@ -365,6 +376,7 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
                     if investigation.text_evidence
                     else None,
                     _now(),
+                    int(investigation.memory_reuse_allowed),
                 ),
             )
             self._raw.commit()
@@ -372,6 +384,21 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
             self._raw.rollback()
             raise
         return investigation.id
+
+    def set_memory_reuse_permission(self, record_id: str, *, allowed: bool) -> bool:
+        """Record explicit operator consent, leaving payloads/timestamps intact."""
+        conn = self._raw
+        try:
+            cursor = conn.execute(
+                "UPDATE investigations SET memory_reuse_allowed = ? "
+                "WHERE record_id = ?",
+                (int(allowed), record_id),
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        return cursor.rowcount > 0
 
     def get(self, record_id: str) -> Investigation | None:
         """Return the stored investigation with `record_id`, else ``None``."""
@@ -414,4 +441,5 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
             text_evidence=_restore_text(row["text_json"]),
             sub_claims=_restore_sub_claims(row["sub_claims_json"]),
             claim_verdicts=_restore_claim_verdicts(row["claim_verdicts_json"]),
+            memory_reuse_allowed=bool(row["memory_reuse_allowed"]),
         )

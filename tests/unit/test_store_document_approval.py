@@ -258,6 +258,7 @@ class StoreDocumentNodeTest(unittest.TestCase):
 
         self.assertEqual(out["store_status"], "stored")
         self.assertTrue(out["store_auto_approved"])
+        self.assertIs(store.saved[0].memory_reuse_allowed, False)
 
     def test_approval_disabled_never_asks(self) -> None:
         interaction = _ScriptedInteraction(default=False)
@@ -269,6 +270,21 @@ class StoreDocumentNodeTest(unittest.TestCase):
         self.assertEqual(out["store_status"], "stored")
         self.assertEqual(interaction.questions, [])  # gate bypassed entirely
         self.assertEqual(len(store.saved), 1)
+        self.assertIs(store.saved[0].memory_reuse_allowed, False)
+
+    def test_storage_approval_paths_persist_cases_without_reuse_consent(self) -> None:
+        for approval_enabled in (True, False):
+            with self.subTest(approval_enabled=approval_enabled):
+                with tempfile.TemporaryDirectory() as tmp:
+                    with SqliteInvestigationStore(Path(tmp) / "consent.db") as store:
+                        node = build_store_document_node(
+                            NonInteractiveUserInteraction(), store,
+                            approval_enabled=approval_enabled,
+                        )
+                        out = node(_state())
+                        self.assertEqual(out["store_status"], "stored")
+                        self.assertTrue(out["store_auto_approved"])
+                        self.assertIs(store.get("inv-1").memory_reuse_allowed, False)
 
     def test_storage_failure_is_recorded_not_raised(self) -> None:
         store = _RecordingStore(fail=True)
@@ -342,6 +358,7 @@ class PipelineApprovalGateTest(unittest.TestCase):
             self.assertEqual(len(operator.prompts), 1)
             self.assertEqual(store.count(), 1)
             self.assertIsNotNone(store.get(investigation.id))
+            self.assertIs(store.get(investigation.id).memory_reuse_allowed, False)
             store.close()
 
     def test_interactive_run_reprompts_an_unparseable_answer(self) -> None:
@@ -372,6 +389,7 @@ class PipelineApprovalGateTest(unittest.TestCase):
             self.assertEqual(operator.prompts, [])  # never suspended
             self.assertEqual(store.count(), 1)  # assumed approved
             self.assertIsNotNone(store.get(investigation.id))
+            self.assertIs(store.get(investigation.id).memory_reuse_allowed, False)
             store.close()
 
     def test_operator_who_never_answers_cannot_get_a_write_through(self) -> None:

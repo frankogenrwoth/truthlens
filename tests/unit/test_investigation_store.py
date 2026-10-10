@@ -5,6 +5,8 @@ from __future__ import annotations
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -188,6 +190,128 @@ class SqliteInvestigationStoreTest(unittest.TestCase):
     def test_close_is_idempotent(self) -> None:
         self.store.close()
         self.store.close()
+
+    def test_default_consent_is_false_and_round_trips(self) -> None:
+        investigation = _investigation()
+        self.assertIs(investigation.memory_reuse_allowed, False)
+        self.store.save(investigation)
+        self.assertIs(self.store.get(investigation.id).memory_reuse_allowed, False)
+        self.assertIs(self.store.list()[0].memory_reuse_allowed, False)
+
+    def test_fresh_schema_defaults_and_constrains_consent(self) -> None:
+        columns = {
+            row["name"]: row
+            for row in self.store._raw.execute("PRAGMA table_info(investigations)")
+        }
+        column = columns["memory_reuse_allowed"]
+        self.assertEqual(column["type"], "INTEGER")
+        self.assertEqual(column["notnull"], 1)
+        self.assertEqual(column["dflt_value"], "0")
+        self.store.save(_investigation())
+        for invalid in (2, -1, None):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(sqlite3.IntegrityError):
+                    self.store._raw.execute(
+                        "UPDATE investigations SET memory_reuse_allowed = ?",
+                        (invalid,),
+                    )
+                self.store._raw.rollback()
+
+    def test_new_insert_persists_explicit_consent_flag(self) -> None:
+        self.store.save(replace(_investigation(), memory_reuse_allowed=True))
+        self.assertIs(self.store.get("inv-1").memory_reuse_allowed, True)
+        self.assertIs(self.store.list()[0].memory_reuse_allowed, True)
+
+    def test_grant_revoke_and_repeated_updates_persist(self) -> None:
+        self.store.save(_investigation())
+        for allowed in (True, True, False, False):
+            with self.subTest(allowed=allowed):
+                self.assertTrue(
+                    self.store.set_memory_reuse_permission("inv-1", allowed=allowed)
+                )
+                self.assertIs(self.store.get("inv-1").memory_reuse_allowed, allowed)
+                self.assertIs(self.store.list()[0].memory_reuse_allowed, allowed)
+                # A separate connection proves that the decision was committed.
+                with closing(sqlite3.connect(self.db_path)) as reader:
+                    value = reader.execute(
+                        "SELECT memory_reuse_allowed FROM investigations "
+                        "WHERE record_id = 'inv-1'"
+                    ).fetchone()[0]
+                self.assertEqual(value, int(allowed))
+        self.store.close()
+        self.store.open()
+        self.assertIs(self.store.get("inv-1").memory_reuse_allowed, False)
+
+    def test_permission_update_of_unknown_id_does_not_create_a_case(self) -> None:
+        for allowed in (True, False):
+            self.assertFalse(
+                self.store.set_memory_reuse_permission("missing", allowed=allowed)
+            )
+        self.assertEqual(self.store.count(), 0)
+
+    def test_stale_upserts_preserve_grants_and_revocations(self) -> None:
+        stale_disabled = _investigation()
+        self.store.save(stale_disabled)
+        self.store.set_memory_reuse_permission("inv-1", allowed=True)
+        stale_enabled = self.store.get("inv-1")
+        self.store.save(replace(stale_disabled, claim=Claim(text="Updated claim")))
+        self.assertIs(self.store.get("inv-1").memory_reuse_allowed, True)
+        self.assertEqual(self.store.get("inv-1").claim.text, "Updated claim")
+        self.store.set_memory_reuse_permission("inv-1", allowed=False)
+        self.store.save(stale_enabled)
+        self.assertIs(self.store.get("inv-1").memory_reuse_allowed, False)
+
+    def test_ordinary_upsert_cannot_grant_consent(self) -> None:
+        self.store.save(_investigation())
+        self.store.save(replace(_investigation(), memory_reuse_allowed=True))
+        self.assertIs(self.store.get("inv-1").memory_reuse_allowed, False)
+
+    def test_permission_updates_preserve_every_other_column_and_other_cases(self) -> None:
+        self.store.save(_multi_claim_investigation())
+        self.store.save(_investigation("other"))
+
+        def snapshot(record_id: str) -> dict:
+            return dict(self.store._raw.execute(
+                "SELECT * FROM investigations WHERE record_id = ?", (record_id,)
+            ).fetchone())
+
+        before = snapshot("inv-multi")
+        other = snapshot("other")
+        for allowed in (True, False):
+            self.store.set_memory_reuse_permission("inv-multi", allowed=allowed)
+            self.assertEqual(
+                snapshot("inv-multi"),
+                {**before, "memory_reuse_allowed": int(allowed)},
+            )
+            self.assertEqual(snapshot("other"), other)
+
+    def test_failed_permission_update_rolls_back(self) -> None:
+        self.store.save(_investigation())
+        self.store._raw.execute(
+            "CREATE TRIGGER refuse_consent BEFORE UPDATE OF memory_reuse_allowed "
+            "ON investigations BEGIN SELECT RAISE(ABORT, 'consent failure'); END"
+        )
+        self.store._raw.commit()
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "consent failure"):
+            self.store.set_memory_reuse_permission("inv-1", allowed=True)
+        self.assertFalse(self.store._raw.in_transaction)
+        self.assertIs(self.store.get("inv-1").memory_reuse_allowed, False)
+        self.store._raw.execute("DROP TRIGGER refuse_consent")
+        self.store._raw.commit()
+        self.assertTrue(self.store.set_memory_reuse_permission("inv-1", allowed=True))
+
+    def test_consent_does_not_change_existing_api_response_mapping(self) -> None:
+        from src.adapters.api.router import _to_investigation_response
+
+        self.store.save(_multi_claim_investigation())
+        before = _to_investigation_response(self.store.get("inv-multi")).model_dump()
+        self.assertEqual(set(before), {
+            "id", "claim", "status", "mode", "steps_taken", "verdict", "analysis",
+            "sub_claims", "claim_verdicts", "evidence", "created_at", "completed_at",
+        })
+        self.store.set_memory_reuse_permission("inv-multi", allowed=True)
+        after = _to_investigation_response(self.store.get("inv-multi")).model_dump()
+        self.assertEqual(after, before)
 
 
 def _multi_claim_investigation(record_id: str = "inv-multi") -> Investigation:
@@ -383,11 +507,14 @@ class SchemaMigrationTest(unittest.TestCase):
         self.assertIn("sub_claims_json", columns)
         self.assertIn("claim_verdicts_json", columns)
         self.assertIn("text_json", columns)
+        self.assertIn("memory_reuse_allowed", columns)
 
     def test_a_legacy_row_still_reads_back(self) -> None:
         loaded = self.store.get("old")
         assert loaded is not None
         self.assertEqual(loaded.claim.text, "a legacy claim")
+        self.assertIs(loaded.memory_reuse_allowed, False)
+        self.assertIs(self.store.list()[0].memory_reuse_allowed, False)
         self.assertEqual(loaded.steps_taken, 4)
         self.assertEqual(loaded.sub_claims, [])
         self.assertEqual(loaded.claim_verdicts, [])
@@ -401,9 +528,47 @@ class SchemaMigrationTest(unittest.TestCase):
 
     def test_migration_is_idempotent(self) -> None:
         self.store.open()
+        self.store.set_memory_reuse_permission("old", allowed=True)
         self.store.close()
         self.store.open()
         self.assertEqual(self.store.count(), 1)
+        self.assertIs(self.store.get("old").memory_reuse_allowed, True)
+
+    def test_migration_preserves_existing_multiclaim_payloads_and_timestamps(self) -> None:
+        # Model the immediately preceding schema, including all JSON columns.
+        with closing(sqlite3.connect(self.db_path)) as legacy:
+            legacy.row_factory = sqlite3.Row
+            legacy.execute("ALTER TABLE investigations ADD COLUMN sub_claims_json "
+                           "TEXT NOT NULL DEFAULT '[]'")
+            legacy.execute("ALTER TABLE investigations ADD COLUMN claim_verdicts_json "
+                           "TEXT NOT NULL DEFAULT '[]'")
+            legacy.execute("ALTER TABLE investigations ADD COLUMN text_json TEXT")
+            legacy.execute(
+                "UPDATE investigations SET analysis_json = ?, verdict_json = ?, "
+                "evidence_json = ?, sub_claims_json = ?, claim_verdicts_json = ?, "
+                "text_json = ?, completed_at = ?",
+                ('{ "entities": ["Kampala"] }', '{ "category": "supported" }',
+                 '[{"title":"Source","source":"web_search"}]',
+                 '[{"claim_id":"c1","text":"A claim"}]',
+                 '[{"sub_claim":{"claim_id":"c1","text":"A claim"},'
+                 '"verdict":{"category":"supported"}}]',
+                 '{ "text": "A claim", "raw_text": "A claim" }',
+                 '2026-01-01T00:01:00'),
+            )
+            before = dict(legacy.execute("SELECT * FROM investigations").fetchone())
+            legacy.commit()
+        self.store.open()
+        after = dict(self.store._raw.execute("SELECT * FROM investigations").fetchone())
+        self.assertEqual(after, {**before, "memory_reuse_allowed": 0})
+        loaded = self.store.get("old")
+        self.assertEqual(loaded.sub_claims[0].text, "A claim")
+        self.assertEqual(len(loaded.claim_verdicts), 1)
+        self.assertIs(loaded.memory_reuse_allowed, False)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.store._raw.execute(
+                "UPDATE investigations SET memory_reuse_allowed = 2"
+            )
+        self.store._raw.rollback()
 
 
 if __name__ == "__main__":  # pragma: no cover
