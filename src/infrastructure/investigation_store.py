@@ -28,11 +28,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from src.domain.memory_matching import matched_terms, meaningful_terms
 from src.domain.models import (
     Claim,
     ClaimAnalysis,
     ClaimVerdict,
     EvidenceDocument,
+    HistoricalCaseMatch,
     Investigation,
     InvestigationStatus,
     RetrievalMode,
@@ -285,6 +287,16 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
         "sub_claims_json, claim_verdicts_json, text_json, memory_reuse_allowed"
     )
 
+    # Shared raw-row eligibility gate for both recent candidates and ranking.
+    _MEMORY_ELIGIBILITY = (
+        "memory_reuse_allowed = 1 "
+        "AND typeof(memory_reuse_allowed) = 'integer' "
+        "AND typeof(record_id) = 'text' AND length(trim(record_id)) > 0 "
+        "AND NOT EXISTS (SELECT 1 FROM investigation_tombstones "
+        "WHERE investigation_tombstones.record_id = investigations.record_id) "
+        "AND memory_candidate_created_utc(created_at) IS NOT NULL "
+    )
+
     def __init__(self, db_path: str | Path) -> None:
         self.db_path = Path(db_path)
         self._conn: sqlite3.Connection | None = None
@@ -496,6 +508,54 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
         ranking and supplies no evidence to the verification workflow.
         Filtering precedes LIMIT, and only the bounded result is hydrated.
         """
+        conn = self._memory_candidate_connection(now=now)
+        rows = conn.execute(
+            f"SELECT {self._COLUMNS} FROM investigations "
+            f"WHERE {self._MEMORY_ELIGIBILITY} "
+            "ORDER BY memory_candidate_created_utc(created_at) DESC, record_id ASC "
+            "LIMIT 5"
+        ).fetchall()
+        return [self._to_investigation(row) for row in rows]
+
+    def search_memory_cases(
+        self, claim_text: str, *, now: datetime | None = None
+    ) -> list[HistoricalCaseMatch]:
+        """Rank every eligible claim in SQLite, hydrating at most five leads.
+
+        Reads only IDs, original claim text and creation timestamps. Consent
+        and retention are checked afresh on every call, including before
+        cleanup. No verdicts, evidence or workflow instructions are returned.
+        """
+        conn = self._memory_candidate_connection(now=now)
+        query_terms = meaningful_terms(claim_text)
+        if not query_terms:
+            return []
+
+        def relevance(raw: Any) -> int:
+            return len(matched_terms(query_terms, raw)) if isinstance(raw, str) else 0
+
+        conn.create_function("memory_claim_relevance", 1, relevance, deterministic=True)
+        rows = conn.execute(
+            "SELECT record_id, claim_text, created_at, "
+            "memory_claim_relevance(claim_text) AS relevance_score FROM investigations "
+            f"WHERE {self._MEMORY_ELIGIBILITY} "
+            "AND memory_claim_relevance(claim_text) > 0 "
+            "ORDER BY relevance_score DESC, "
+            "memory_candidate_created_utc(created_at) DESC, record_id ASC LIMIT 5"
+        ).fetchall()
+        results = []
+        for row in rows:
+            created_at = _parse_datetime(row["created_at"])
+            assert created_at is not None  # validated by shared eligibility gate
+            results.append(HistoricalCaseMatch(
+                record_id=row["record_id"], claim=Claim(text=row["claim_text"]),
+                created_at=created_at, score=row["relevance_score"],
+                matched_terms=matched_terms(query_terms, row["claim_text"]),
+            ))
+        return results
+
+    def _memory_candidate_connection(self, *, now: datetime | None) -> sqlite3.Connection:
+        """Register the shared retention check with one fixed clock per read."""
         current = now if now is not None else datetime.now(timezone.utc)
         if current.utcoffset() is None:
             raise ValueError("now must be timezone-aware")
@@ -519,18 +579,7 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
         # rows/payloads into application memory. The clock is fixed per call.
         conn.create_function("memory_candidate_created_utc", 1, eligible_created_utc,
                              deterministic=True)
-        rows = conn.execute(
-            f"SELECT {self._COLUMNS} FROM investigations "
-            "WHERE memory_reuse_allowed = 1 "
-            "AND typeof(memory_reuse_allowed) = 'integer' "
-            "AND typeof(record_id) = 'text' AND length(trim(record_id)) > 0 "
-            "AND NOT EXISTS (SELECT 1 FROM investigation_tombstones "
-            "WHERE investigation_tombstones.record_id = investigations.record_id) "
-            "AND memory_candidate_created_utc(created_at) IS NOT NULL "
-            "ORDER BY memory_candidate_created_utc(created_at) DESC, record_id ASC "
-            "LIMIT 5"
-        ).fetchall()
-        return [self._to_investigation(row) for row in rows]
+        return conn
 
     def count(self) -> int:
         """Return the number of stored investigations."""
