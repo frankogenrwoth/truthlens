@@ -1,0 +1,88 @@
+"""Keyword-ranked contextual leads using isolated temporary SQLite data."""
+
+from __future__ import annotations
+
+import tempfile
+import unittest
+from dataclasses import fields, replace
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+from src.domain.memory_matching import meaningful_terms
+from src.domain.models import (
+    Claim, HistoricalCaseMatch, Investigation, InvestigationStatus,
+    Verdict, VerdictCategory,
+)
+from src.infrastructure.investigation_store import SqliteInvestigationStore
+
+
+NOW = datetime(2026, 10, 10, 12, tzinfo=timezone.utc)
+BOUNDARY = NOW - timedelta(days=90)
+
+
+class HistoricalCaseMatchingTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = SqliteInvestigationStore(Path(self.tmp.name) / "matching.db")
+        self.store.open()
+
+    def tearDown(self) -> None:
+        self.store.close()
+        self.tmp.cleanup()
+
+    def save(
+        self, record_id: str, text: str = "Uganda coffee exports rose",
+        *, created_at: datetime = NOW, allowed: bool = True,
+    ) -> Investigation:
+        case = Investigation(
+            id=record_id, claim=Claim(text), status=InvestigationStatus.COMPLETED,
+            steps_taken=1, created_at=created_at,
+        )
+        self.store.save(case)
+        if allowed:
+            self.store.set_memory_reuse_permission(record_id, allowed=True)
+        return case
+
+    def search(self, text: str = "Uganda coffee exports rose") -> list[HistoricalCaseMatch]:
+        return self.store.search_memory_cases(text, now=NOW)
+
+    def ids(self, text: str = "Uganda coffee exports rose") -> list[str]:
+        return [match.record_id for match in self.search(text)]
+
+    def test_exact_claim_returns_minimal_structured_lead(self) -> None:
+        case = self.save("exact")
+        self.store.save(replace(case, verdict=Verdict(category=VerdictCategory.SUPPORTED)))
+        self.assertEqual(self.search(), [HistoricalCaseMatch(
+            record_id="exact", claim=case.claim, created_at=NOW,
+            score=4, matched_terms=("coffee", "exports", "rose", "uganda"),
+        )])
+        self.assertEqual({f.name for f in fields(HistoricalCaseMatch)}, {
+            "record_id", "claim", "created_at", "score", "matched_terms",
+        })
+
+    def test_case_punctuation_and_unicode_whitespace_normalize(self) -> None:
+        self.save("case", "UGANDA, coffee!\tExports\nrose.")
+        self.assertEqual(self.ids("  uganda\u00a0COFFEE   exports rose!!! "), ["case"])
+        self.assertEqual(self.search()[0].score, 4)
+
+    def test_stopwords_and_unrelated_claims_do_not_match(self) -> None:
+        self.save("words", "the and of in to is are")
+        self.save("unrelated", "Lunar rockets launch tomorrow")
+        self.assertEqual(self.search("The coffee exports are rising"), [])
+
+    def test_whole_tokens_avoid_substring_matches(self) -> None:
+        self.save("substring", "carpet exportation")
+        self.assertEqual(self.search("car exports"), [])
+        self.save("whole", "car exports")
+        self.assertEqual(self.ids("car exports"), ["whole"])
+
+    def test_unicode_casefold_and_canonical_equivalence(self) -> None:
+        self.save("unicode", "Straße CAFÉ ＣＯＦＦＥＥ Nairobi")
+        match = self.search("STRASSE cafe\u0301 coffee NAIROBI")[0]
+        self.assertEqual(match.score, 4)
+        self.assertEqual(match.matched_terms, ("café", "coffee", "nairobi", "strasse"))
+        self.assertEqual(meaningful_terms("東京，東京"), frozenset({"東京"}))
+
+if __name__ == "__main__":
+    unittest.main()
