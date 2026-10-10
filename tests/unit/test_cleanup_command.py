@@ -231,5 +231,29 @@ class CleanupCommandTest(unittest.TestCase):
             self.store._raw.rollback()
 
 
+class SchedulerExampleTest(unittest.TestCase):
+    def test_single_daily_utc_timer_and_oneshot_service_configuration(self) -> None:
+        directory = ROOT_DIR / "docs" / "operations"
+        service_path = directory / "truthlens-retention-cleanup.service"
+        timer_path = directory / "truthlens-retention-cleanup.timer"
+        service, timer = configparser.ConfigParser(interpolation=None), configparser.ConfigParser(interpolation=None)
+        service.read_string(service_path.read_text(encoding="utf-8"))
+        timer.read_string(timer_path.read_text(encoding="utf-8"))
+        self.assertEqual(service.sections(), ["Unit", "Service"])
+        self.assertEqual(timer.sections(), ["Unit", "Timer", "Install"])
+        self.assertEqual(timer["Timer"]["OnCalendar"], "*-*-* 02:00:00 UTC")
+        self.assertEqual(timer["Timer"]["Unit"], service_path.name)
+        self.assertTrue(timer["Timer"].getboolean("Persistent"))
+        self.assertEqual(service["Service"]["Type"], "oneshot")
+        self.assertEqual(service["Service"]["User"], "truthlens")
+        self.assertEqual(service["Service"]["UMask"], "0077")
+        self.assertEqual(service["Service"]["StandardError"], "journal")
+        command = shlex.split(service["Service"]["ExecStart"])
+        self.assertEqual(command, ["/opt/truthlens/.venv/bin/python", "-B", "-m", "src.cleanup_investigations"])
+        self.assertEqual(service["Service"]["WorkingDirectory"], "/opt/truthlens")
+        self.assertEqual(timer["Install"]["WantedBy"], "timers.target")
+        self.assertEqual(len(list(directory.glob("*.timer"))), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
