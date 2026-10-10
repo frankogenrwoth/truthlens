@@ -315,10 +315,14 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
             return
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(self.db_path)
-        conn.row_factory = sqlite3.Row
-        conn.executescript(_SCHEMA)
-        self._migrate(conn)
-        conn.commit()
+        try:
+            conn.row_factory = sqlite3.Row
+            conn.executescript(_SCHEMA)
+            self._migrate(conn)
+            conn.commit()
+        except Exception:
+            conn.close()
+            raise
         self._conn = conn
 
     @staticmethod
@@ -342,9 +346,12 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
     def close(self) -> None:
         """Commit and close the connection. Idempotent."""
         if self._conn is not None:
-            self._conn.commit()
-            self._conn.close()
+            conn = self._conn
             self._conn = None
+            try:
+                conn.commit()
+            finally:
+                conn.close()
 
     @property
     def _raw(self) -> sqlite3.Connection:
