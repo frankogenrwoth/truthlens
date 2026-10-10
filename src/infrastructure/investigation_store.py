@@ -65,6 +65,9 @@ CREATE TABLE IF NOT EXISTS investigations (
 );
 CREATE INDEX IF NOT EXISTS idx_investigations_created
     ON investigations(created_at);
+CREATE TABLE IF NOT EXISTS investigation_tombstones (
+    record_id TEXT PRIMARY KEY NOT NULL
+);
 """
 
 #: Columns added after the table was first shipped. `CREATE TABLE IF NOT
