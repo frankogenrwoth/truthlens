@@ -28,8 +28,13 @@ Trusted application callers can explicitly invoke
 Cleanup deletes provably expired cases regardless of memory-reuse consent;
 invalid or timezone-naive legacy creation timestamps remain stored. Cleanup
 requires explicit invocation until scheduling is implemented. Ordinary saves
-preserve the original timestamp; protection against reusing deleted IDs is
-still pending.
+preserve the original timestamp. Individual deletion and expiration cleanup
+both permanently protect removed IDs against ordinary recreation, using an
+ID-only SQLite tombstone table. Saves with a protected ID raise
+`sqlite3.IntegrityError`; there is no public operation to clear protection.
+Cleanup remains explicitly invoked, and skips ambiguous legacy timestamps;
+individual deletion follows the operator's explicit choice regardless of age.
+IDs deleted before this protection was installed cannot be recovered.
 
 ## Tech Stack
 
