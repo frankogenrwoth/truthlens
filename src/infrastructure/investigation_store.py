@@ -68,6 +68,14 @@ CREATE INDEX IF NOT EXISTS idx_investigations_created
 CREATE TABLE IF NOT EXISTS investigation_tombstones (
     record_id TEXT PRIMARY KEY NOT NULL
 );
+CREATE TRIGGER IF NOT EXISTS protect_deleted_investigation_id
+    BEFORE INSERT ON investigations
+    WHEN EXISTS (
+        SELECT 1 FROM investigation_tombstones WHERE record_id = NEW.record_id
+    )
+    BEGIN
+        SELECT RAISE(ABORT, 'Investigation ID is protected after deletion');
+    END;
 CREATE TRIGGER IF NOT EXISTS remember_deleted_investigation_id
     AFTER DELETE ON investigations
     BEGIN
@@ -345,6 +353,8 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
         Inserts persist the supplied consent flag (false by default). Upserts
         preserve stored consent, even when this object has a stale flag;
         only `set_memory_reuse_permission` changes an existing case's consent.
+        Previously deleted IDs raise `sqlite3.IntegrityError`, enforced by
+        SQLite even for stale objects or saves through another connection.
         """
         try:
             self._raw.execute(
@@ -396,7 +406,7 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
         return investigation.id
 
     def delete(self, record_id: str) -> bool:
-        """Delete one investigation by ID, committing immediately if successful."""
+        """Delete and permanently protect one ID in the same transaction."""
         conn = self._raw
         try:
             cursor = conn.execute(
@@ -414,6 +424,7 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
         Requires explicit invocation; no scheduler or automatic cleanup runs.
         Invalid or timezone-naive creation timestamps are retained. Consent,
         completion time and last-save time never extend the retention period.
+        The deletion trigger protects removed IDs in this same transaction.
         """
         current = now if now is not None else datetime.now(timezone.utc)
         if current.utcoffset() is None:
