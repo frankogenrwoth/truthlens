@@ -489,6 +489,49 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
         ).fetchall()
         return [self._to_investigation(row) for row in rows]
 
+    def list_memory_candidates(self, *, now: datetime | None = None) -> list[Investigation]:
+        """Read up to five eligible cases, newest UTC creation time then ID.
+
+        Historical cases are context only; this method performs no relevance
+        ranking and supplies no evidence to the verification workflow.
+        Filtering precedes LIMIT, and only the bounded result is hydrated.
+        """
+        current = now if now is not None else datetime.now(timezone.utc)
+        if current.utcoffset() is None:
+            raise ValueError("now must be timezone-aware")
+
+        def eligible_created_utc(raw: Any) -> str | None:
+            # Inspect raw timestamps before restoration can supply fallbacks.
+            if not isinstance(raw, str):
+                return None
+            created_at = _parse_datetime(raw)
+            if created_at is None or created_at.utcoffset() is None:
+                return None
+            try:
+                if is_creation_timestamp_provably_expired(created_at, now=current):
+                    return None
+                return created_at.astimezone(timezone.utc).isoformat(timespec="microseconds")
+            except (ValueError, OverflowError):
+                return None
+
+        conn = self._raw
+        # SQLite evaluates the shared Python policy without loading historical
+        # rows/payloads into application memory. The clock is fixed per call.
+        conn.create_function("memory_candidate_created_utc", 1, eligible_created_utc,
+                             deterministic=True)
+        rows = conn.execute(
+            f"SELECT {self._COLUMNS} FROM investigations "
+            "WHERE memory_reuse_allowed = 1 "
+            "AND typeof(memory_reuse_allowed) = 'integer' "
+            "AND typeof(record_id) = 'text' AND length(trim(record_id)) > 0 "
+            "AND NOT EXISTS (SELECT 1 FROM investigation_tombstones "
+            "WHERE investigation_tombstones.record_id = investigations.record_id) "
+            "AND memory_candidate_created_utc(created_at) IS NOT NULL "
+            "ORDER BY memory_candidate_created_utc(created_at) DESC, record_id ASC "
+            "LIMIT 5"
+        ).fetchall()
+        return [self._to_investigation(row) for row in rows]
+
     def count(self) -> int:
         """Return the number of stored investigations."""
         row = self._raw.execute("SELECT COUNT(*) AS n FROM investigations").fetchone()
