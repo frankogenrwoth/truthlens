@@ -198,6 +198,102 @@ class SqliteInvestigationStoreTest(unittest.TestCase):
         self.assertIs(self.store.get(investigation.id).memory_reuse_allowed, False)
         self.assertIs(self.store.list()[0].memory_reuse_allowed, False)
 
+    def test_delete_removes_the_case_from_get_list_and_count(self) -> None:
+        self.store.save(_multi_claim_investigation())
+        self.store.set_memory_reuse_permission("inv-multi", allowed=True)
+
+        self.assertTrue(self.store.delete("inv-multi"))
+
+        self.assertIsNone(self.store.get("inv-multi"))
+        self.assertEqual(self.store.list(), [])
+        self.assertEqual(self.store.count(), 0)
+        self.assertFalse(
+            self.store.set_memory_reuse_permission("inv-multi", allowed=True)
+        )
+
+    def test_delete_unknown_id_leaves_existing_records_unchanged(self) -> None:
+        investigation = _investigation()
+        self.store.save(investigation)
+
+        self.assertFalse(self.store.delete("missing"))
+
+        self.assertEqual(self.store.get("inv-1"), investigation)
+        self.assertEqual(self.store.list(), [investigation])
+        self.assertEqual(self.store.count(), 1)
+
+    def test_repeated_delete_returns_false_after_the_first_deletion(self) -> None:
+        self.store.save(_investigation())
+
+        self.assertTrue(self.store.delete("inv-1"))
+        self.assertFalse(self.store.delete("inv-1"))
+        self.assertEqual(self.store.count(), 0)
+
+    def test_delete_preserves_neighbors_and_their_consent(self) -> None:
+        self.store.save(_multi_claim_investigation("before"))
+        # Quotes and SQL syntax must be treated as a literal investigation ID.
+        target = "case' OR 1=1 --"
+        self.store.save(_investigation(target))
+        self.store.save(_multi_claim_investigation("after"))
+        self.store.set_memory_reuse_permission("before", allowed=True)
+        before = {
+            row["record_id"]: dict(row)
+            for row in self.store._raw.execute("SELECT * FROM investigations")
+            if row["record_id"] != target
+        }
+
+        self.assertTrue(self.store.delete(target))
+
+        after = {
+            row["record_id"]: dict(row)
+            for row in self.store._raw.execute("SELECT * FROM investigations")
+        }
+        self.assertEqual(after, before)
+        self.assertEqual(self.store.count(), 2)
+        self.assertEqual([item.id for item in self.store.list()], ["after", "before"])
+        self.assertIs(self.store.get("before").memory_reuse_allowed, True)
+        self.assertIs(self.store.get("after").memory_reuse_allowed, False)
+        self.assertTrue(self.store.set_memory_reuse_permission("after", allowed=True))
+        self.assertTrue(self.store.set_memory_reuse_permission("before", allowed=False))
+        self.assertIs(self.store.get("after").memory_reuse_allowed, True)
+        self.assertIs(self.store.get("before").memory_reuse_allowed, False)
+
+    def test_delete_is_committed_and_survives_reopening(self) -> None:
+        self.store.save(_investigation())
+        self.store.save(_investigation("neighbor"))
+        self.assertTrue(self.store.delete("inv-1"))
+
+        # Check durability before close(), which also commits the connection.
+        with closing(sqlite3.connect(self.db_path)) as reader:
+            ids = reader.execute("SELECT record_id FROM investigations").fetchall()
+        self.assertEqual(ids, [("neighbor",)])
+        self.store.close()
+        self.store.open()
+        self.assertIsNone(self.store.get("inv-1"))
+        self.assertEqual([item.id for item in self.store.list()], ["neighbor"])
+        self.assertEqual(self.store.count(), 1)
+
+    def test_failed_delete_rolls_back_and_preserves_records(self) -> None:
+        self.store.save(_investigation())
+        self.store.save(_investigation("neighbor"))
+        self.store.set_memory_reuse_permission("inv-1", allowed=True)
+        before = self.store.list()
+        self.store._raw.execute(
+            "CREATE TRIGGER refuse_delete BEFORE DELETE ON investigations "
+            "BEGIN SELECT RAISE(ABORT, 'delete failure'); END"
+        )
+        self.store._raw.commit()
+
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "delete failure"):
+            self.store.delete("inv-1")
+
+        self.assertFalse(self.store._raw.in_transaction)
+        self.assertEqual(self.store.list(), before)
+        self.assertEqual(self.store.count(), 2)
+        self.store._raw.execute("DROP TRIGGER refuse_delete")
+        self.store._raw.commit()
+        self.assertTrue(self.store.delete("inv-1"))
+        self.assertEqual(self.store.count(), 1)
+
     def test_fresh_schema_defaults_and_constrains_consent(self) -> None:
         columns = {
             row["name"]: row
