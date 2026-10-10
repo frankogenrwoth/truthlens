@@ -290,5 +290,58 @@ class PipelineMemoryTest(unittest.TestCase):
         self.assertEqual(len(first["historical_case_context"]), 1)
         self.assertEqual(second["historical_case_context"], [])
 
+    def test_approval_resume_preserves_context_and_does_not_repeat_lookup(self) -> None:
+        self.seed()
+        graph, _, _, _ = self.graph(interaction=ConsoleUserInteraction(interactive=True), approval=True)
+        config = {"configurable": {"thread_id": uuid.uuid4().hex}}
+        suspended = graph.invoke({"text": TEXT, "claim": TEXT}, config)
+        self.assertIn("__interrupt__", suspended)
+        self.assertEqual(self.store.count(), 1)
+        self.assertEqual(suspended["historical_case_context"][0]["record_id"], "history")
+        resumed = graph.invoke(Command(resume="y"), config)
+        self.assertEqual(resumed["historical_case_context"], suspended["historical_case_context"])
+        self.assertEqual(self.store.reads, [TEXT])
+        self.assertEqual(self.store.count(), 2)
+        saved = self.store.get(resumed["investigation"].id)
+        self.assertFalse(saved.memory_reuse_allowed)
+        self.assertTrue(all(PRIVATE not in e.text for e in saved.evidence))
+
+    def test_declined_storage_does_not_write_context_or_investigation(self) -> None:
+        self.seed()
+        graph, _, _, _ = self.graph(interaction=ConsoleUserInteraction(interactive=True), approval=True)
+        config = {"configurable": {"thread_id": uuid.uuid4().hex}}
+        graph.invoke({"text": TEXT, "claim": TEXT}, config)
+        resumed = graph.invoke(Command(resume="n"), config)
+        self.assertEqual(resumed["store_status"], "declined")
+        self.assertEqual(self.store.count(), 1)
+        self.assertEqual(len(resumed["historical_case_context"]), 1)
+        self.assertEqual(self.store.reads, [TEXT])
+
+    def test_adapter_can_disable_memory_without_changing_result_structure(self) -> None:
+        self.seed()
+        adapter = LangChainTextAdapter(
+            llm=_LLM(), prompts=PromptLoader(), tools=ToolGateway(corpus=_Corpus(), search=_Web()),
+            store=self.store, historical_memory_enabled=False, budget=AgentBudget(critic_enabled=False),
+        )
+        result = adapter.run(TEXT)
+        self.assertIsInstance(result, Investigation)
+        self.assertEqual(result.verdict.category, VerdictCategory.REFUTED)
+        self.assertEqual(self.store.reads, [])
+
+    def test_container_reuses_injected_store_for_memory_and_storage(self) -> None:
+        self.seed()
+        container = Container()
+        container.settings.override(Settings(llm_provider="mock", embedding_provider="mock",
+                                             sqlite_path=str(self.store.db_path),
+                                             embedding_db_path=str(Path(self.tmp.name) / "embeddings.db")))
+        container.store.override(self.store)
+        container.llm.override(_LLM())
+        container.tool_gateway.override(ToolGateway(corpus=_Corpus(), search=_Web()))
+        result = container.service().execute(TEXT)
+        self.assertEqual(self.store.reads, [TEXT])
+        self.assertEqual(result.verdict.category, VerdictCategory.REFUTED)
+        self.assertIsNotNone(self.store.get(result.id))
+
+
 if __name__ == "__main__":
     unittest.main()
