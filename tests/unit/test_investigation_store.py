@@ -654,6 +654,23 @@ class SchemaMigrationTest(unittest.TestCase):
         self.assertIn("text_json", columns)
         self.assertIn("memory_reuse_allowed", columns)
 
+    def test_legacy_migration_adds_id_protection_without_losing_records(self) -> None:
+        self.store.open()
+        columns = self.store._raw.execute(
+            "PRAGMA table_info(investigation_tombstones)"
+        ).fetchall()
+        self.assertEqual([row["name"] for row in columns], ["record_id"])
+        self.assertEqual(self.store._raw.execute(
+            "SELECT COUNT(*) FROM investigation_tombstones"
+        ).fetchone()[0], 0)
+        self.assertEqual(self.store.get("old").claim.text, "a legacy claim")
+        self.assertTrue(self.store.delete("old"))
+        self.store.close()
+        self.store.open()
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "protected after deletion"):
+            self.store.save(_investigation("old"))
+        self.assertEqual(self.store.count(), 0)
+
     def test_a_legacy_row_still_reads_back(self) -> None:
         loaded = self.store.get("old")
         assert loaded is not None
