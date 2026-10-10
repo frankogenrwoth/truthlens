@@ -63,6 +63,39 @@ class CleanupCommandTest(unittest.TestCase):
                       "deleted_count=3", "status=success"):
             self.assertIn(field, output)
 
+    def test_only_provably_expired_rows_deleted_and_permissions_preserved(self) -> None:
+        self.seed("old", NOW - timedelta(days=91))
+        self.seed("exact", NOW - timedelta(days=90), allowed=True)
+        recent = self.seed("recent", NOW - timedelta(days=90) + timedelta(seconds=1), allowed=True)
+        naive = self.seed("legacy", NOW.replace(tzinfo=None), allowed=True)
+        self.seed("invalid", NOW)
+        self.store._raw.execute("UPDATE investigations SET created_at='invalid' WHERE record_id='invalid'")
+        self.store._raw.execute("CREATE TABLE unrelated (value TEXT)")
+        self.store._raw.execute("INSERT INTO unrelated VALUES ('preserve')")
+        self.store._raw.commit()
+        before = [tuple(r) for r in self.store._raw.execute(
+            "SELECT * FROM investigations WHERE record_id IN ('recent','legacy','invalid') ORDER BY record_id")]
+        result = run_cleanup(self.path, now=NOW)
+        self.assertEqual((result.exit_code, result.deleted_count), (0, 2))
+        self.assertIsNone(self.store.get("old"))
+        self.assertIsNone(self.store.get("exact"))
+        self.assertEqual(self.store.get("recent"), recent)
+        self.assertEqual(self.store.get("legacy"), naive)
+        self.assertEqual(self.store.count(), 3)
+        self.assertEqual([tuple(r) for r in self.store._raw.execute(
+            "SELECT * FROM investigations ORDER BY record_id")], before)
+        self.assertEqual(self.store._raw.execute("SELECT value FROM unrelated").fetchone()[0], "preserve")
+
+    def test_repeated_execution_and_reopening_preserve_deletion_and_tombstone(self) -> None:
+        old = self.seed("old", NOW - timedelta(days=100), allowed=True)
+        self.assertEqual(run_cleanup(self.path, now=NOW).deleted_count, 1)
+        self.assertEqual(run_cleanup(self.path, now=NOW).deleted_count, 0)
+        self.store.close()
+        self.store.open()
+        self.assertIsNone(self.store.get("old"))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.store.save(old)
+
     def test_failures_are_nonzero_content_free_and_close_resources(self) -> None:
         for operation in ("open", "cleanup_expired", "close"):
             with self.subTest(operation=operation):
@@ -125,6 +158,37 @@ class CleanupCommandTest(unittest.TestCase):
             with patch("src.cleanup_investigations.SqliteInvestigationStore", return_value=store) as factory:
                 self.assertEqual(run_cleanup("investigations.db", now=NOW).exit_code, 0)
         factory.assert_called_once_with(self.path)
+
+    def test_module_exit_status_and_logs_in_a_real_subprocess(self) -> None:
+        self.seed("ancient", datetime(2000, 1, 1, tzinfo=timezone.utc), allowed=True)
+        recent = self.seed("recent", datetime.now(timezone.utc), allowed=True)
+        command = [sys.executable, "-B", "-m", "src.cleanup_investigations", "--database", str(self.path)]
+        result = subprocess.run(command, cwd=ROOT_DIR, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("deleted_count=1", result.stderr)
+        self.assertNotIn(PRIVATE, result.stdout + result.stderr)
+        self.assertIsNone(self.store.get("ancient"))
+        self.assertEqual(self.store.get("recent"), recent)
+        result = subprocess.run(command, cwd=ROOT_DIR, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("deleted_count=0", result.stderr)
+        missing = str(Path(self.tmp.name) / "missing.db")
+        failed = subprocess.run(command[:-1] + [missing], cwd=ROOT_DIR,
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(failed.returncode, 1)
+        self.assertIn("status=failure", failed.stderr)
+        self.assertFalse(Path(missing).exists())
+
+    def test_database_url_environment_uses_existing_configuration(self) -> None:
+        self.seed("old", datetime(2000, 1, 1, tzinfo=timezone.utc))
+        environment = os.environ.copy()
+        environment["DATABASE_URL"] = "sqlite:///" + str(self.path)
+        command = [sys.executable, "-B", "-m", "src.cleanup_investigations"]
+        result = subprocess.run(command, cwd=ROOT_DIR, env=environment,
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("deleted_count=1", result.stderr)
+        self.assertIsNone(self.store.get("old"))
 
     def test_bootstrap_failure_closes_partial_connection_and_allows_retry(self) -> None:
         path = Path(self.tmp.name) / "bootstrap.db"
