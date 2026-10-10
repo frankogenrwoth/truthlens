@@ -123,6 +123,29 @@ class HistoricalCaseMatchingTest(unittest.TestCase):
             other.set_memory_reuse_permission("case", allowed=False)
         self.assertEqual(self.search(), [])
 
+    def test_expiration_is_enforced_before_cleanup_at_exact_boundary(self) -> None:
+        self.save("expired", created_at=BOUNDARY - timedelta(seconds=1))
+        self.save("exact", created_at=BOUNDARY)
+        self.save("before", created_at=BOUNDARY + timedelta(seconds=1))
+        self.assertEqual(self.ids(), ["before"])
+        self.assertEqual(self.store.count(), 3)
+
+    def test_original_persisted_creation_anchors_relevance_eligibility(self) -> None:
+        case = self.save("expired", created_at=BOUNDARY)
+        self.store.save(replace(case, created_at=NOW))
+        self.assertEqual(self.search(), [])
+        self.assertEqual(self.store.get("expired").created_at, BOUNDARY)
+
+    def test_legacy_naive_and_invalid_timestamps_are_excluded(self) -> None:
+        self.save("naive", created_at=NOW.replace(tzinfo=None))
+        for index, raw in enumerate(("", "invalid", b"invalid")):
+            record_id = f"bad-{index}"
+            self.save(record_id)
+            self.store._raw.execute("UPDATE investigations SET created_at=? WHERE record_id=?", (raw, record_id))
+        self.store._raw.commit()
+        self.assertEqual(self.search(), [])
+        self.assertEqual(self.store.count(), 4)
+
     def test_deleted_and_tombstoned_cases_are_excluded(self) -> None:
         self.save("deleted")
         self.store.delete("deleted")
