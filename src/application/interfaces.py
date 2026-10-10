@@ -209,6 +209,10 @@ class InvestigationStore(Protocol):
 
     def list(self, *, limit: int = 50) -> list[Investigation]: ...
 
+    def delete(self, record_id: str) -> bool:
+        """Delete exactly this case; return false when the record is absent."""
+        ...
+
     def set_memory_reuse_permission(self, record_id: str, *, allowed: bool) -> bool:
         """Grant/revoke case reuse without changing its payload; false if absent."""
         ...
