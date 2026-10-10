@@ -212,6 +212,10 @@ class InvestigationStore(Protocol):
 
     def list(self, *, limit: int = 50) -> list[Investigation]: ...
 
+    def list_memory_candidates(self, *, now: datetime | None = None) -> list[Investigation]:
+        """Return at most five consented, unexpired cases for contextual reuse."""
+        ...
+
     def delete(self, record_id: str) -> bool:
         """Delete and protect this case's ID; false when the record is absent."""
         ...
