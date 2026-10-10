@@ -77,6 +77,30 @@ class HistoricalCaseMatchingTest(unittest.TestCase):
         self.save("whole", "car exports")
         self.assertEqual(self.ids("car exports"), ["whole"])
 
+    def test_distinct_overlap_ranks_above_repeated_terms(self) -> None:
+        self.save("weak", "coffee coffee coffee coffee")
+        self.save("strong", "Uganda coffee exports", created_at=NOW - timedelta(days=20))
+        matches = self.search("Uganda coffee exports")
+        self.assertEqual([m.record_id for m in matches], ["strong", "weak"])
+        self.assertEqual([m.score for m in matches], [3, 1])
+
+    def test_final_limit_follows_ranking_and_only_reads_small_projection(self) -> None:
+        for index in range(15):
+            self.save(f"weak-{index:02}", "coffee")
+        for index in range(7):
+            self.save(f"strong-{index}", "Uganda coffee exports", created_at=NOW - timedelta(days=1))
+        with patch.object(self.store, "_to_investigation", side_effect=AssertionError("full payload read")):
+            matches = self.search("Uganda coffee exports")
+        self.assertEqual([m.record_id for m in matches], [f"strong-{i}" for i in range(5)])
+        self.assertTrue(all(m.score == 3 for m in matches))
+
+    def test_older_relevant_case_is_not_hidden_by_five_recent_unrelated_cases(self) -> None:
+        self.save("old-relevant", created_at=NOW - timedelta(days=80))
+        for index in range(5):
+            self.save(f"new-unrelated-{index}", "Lunar rocket missions")
+        self.assertNotIn("old-relevant", [c.id for c in self.store.list_memory_candidates(now=NOW)])
+        self.assertEqual(self.ids(), ["old-relevant"])
+
     def test_unicode_casefold_and_canonical_equivalence(self) -> None:
         self.save("unicode", "Straße CAFÉ ＣＯＦＦＥＥ Nairobi")
         match = self.search("STRASSE cafe\u0301 coffee NAIROBI")[0]
