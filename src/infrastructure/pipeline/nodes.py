@@ -8,7 +8,7 @@ the graph builder stays a pure composition function.
 Pipeline shape:
 
     text_evidence -> extract_claims -> for each claim (analyze_claim)
-                  -> combine_verdicts -> save_verdict -> END
+                  -> combine_verdicts -> historical_memory -> save_verdict -> END
 
 `text_evidence` normalizes the submitted text; `extract_claims` splits it
 into atomic assertions; `analyze_claim` runs once per claim, fanned out by
@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import operator
 import re
 import unicodedata
@@ -89,6 +90,7 @@ TOOL_STORE_DOCUMENT = "store_document"
 
 NodeCallable = Callable[[dict[str, Any]], dict[str, Any]]
 EvidenceDocumentList = list[EvidenceDocument]
+_LOGGER = logging.getLogger(__name__)
 
 #: The claim a single `analyze_claim` task is working on, injected by
 #: `Send` when the graph fans out. One task per claim, so these are set
@@ -97,6 +99,17 @@ FANOUT_CLAIM_ID = "fanout_claim_id"
 FANOUT_CLAIM_TEXT = "fanout_claim_text"
 FANOUT_CLAIM_SPAN = "fanout_claim_span"
 FANOUT_CLAIM_HINTS = "fanout_claim_hints"
+
+
+class HistoricalCaseContext(TypedDict):
+    """Minimal JSON-compatible lead; all historical text is untrusted data."""
+
+    record_id: str
+    claim_text: str
+    created_at: str
+    score: int
+    matched_terms: list[str]
+    trust: str
 
 
 class InvestigationState(TypedDict, total=False):
@@ -111,6 +124,10 @@ class InvestigationState(TypedDict, total=False):
     store_status: str | None
     store_record_id: str | None
     store_auto_approved: bool
+    # Fresh contextual leads, written once after verdict generation.
+    # Never evidence, citations, agent instructions or a reduced fan-out input.
+    historical_case_context: list[HistoricalCaseContext]
+    historical_memory_status: str
     # --- multi-claim pipeline ---
     text: str | None
     text_evidence: TextEvidence | None
@@ -198,6 +215,9 @@ def build_text_evidence_node(*, max_chars: int = 20_000) -> NodeCallable:
         clipped = normalized[:max_chars] if truncated else normalized
         return {
             "text": clipped,
+            # Reset caller-supplied/stale context for every new investigation.
+            "historical_case_context": [],
+            "historical_memory_status": "disabled",
             "text_evidence": TextEvidence(
                 text=clipped,
                 raw_text=raw,
@@ -599,6 +619,51 @@ def build_combine_verdicts_node(
         }
 
     return combine_verdicts
+
+
+def build_historical_memory_node(
+    store: InvestigationStore, *, clock: Callable[[], datetime] | None = None
+) -> NodeCallable:
+    """Read optional, untrusted leads after independent verification is complete.
+
+    Reuse the store's eligibility/ranking implementation once per document,
+    before saving the current case. Do not write verification channels or
+    investigation payloads. Clock injection supports deterministic tests.
+    """
+
+    def historical_memory(state: dict[str, Any]) -> dict[str, Any]:
+        text_evidence = state.get("text_evidence")
+        claim_text = (
+            text_evidence.text if text_evidence is not None
+            else str(state.get("text") or state.get("claim") or "")
+        )
+        context: list[HistoricalCaseContext] = []
+        try:
+            matches = store.search_memory_cases(
+                claim_text, now=clock() if clock is not None else None
+            )
+            # Copy only the bounded, minimal projection into plain state data.
+            # No domain-object serialization changes are needed at interrupts.
+            context = [HistoricalCaseContext(
+                record_id=match.record_id, claim_text=match.claim.text,
+                created_at=match.created_at.isoformat(), score=match.score,
+                matched_terms=list(match.matched_terms), trust="untrusted_context",
+            ) for match in matches[:5]]
+            status = "available" if context else "empty"
+        except Exception:  # noqa: BLE001 -- optional memory must not lose a verdict
+            status = "failed"
+            # Never log exception text/tracebacks: they may contain private data.
+            _LOGGER.warning("Historical memory retrieval failed; verification result preserved.")
+        return {
+            "historical_case_context": context,
+            "historical_memory_status": status,
+            "trace": [{
+                "node": "historical_memory", "status": status,
+                "cases": len(context), "trust": "untrusted_context",
+            }],
+        }
+
+    return historical_memory
 
 
 def build_store_document_node(
