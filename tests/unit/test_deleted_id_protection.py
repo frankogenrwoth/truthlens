@@ -79,5 +79,29 @@ class DeletedInvestigationIdProtectionTest(unittest.TestCase):
         self.store.save(_case("never-stored"))
         self.assertIsNotNone(self.store.get("never-stored"))
 
+    def test_other_ids_payloads_and_consent_remain_unchanged(self) -> None:
+        self.store.save(_case())
+        self.store.save(_case("existing"))
+        self.store.set_memory_reuse_permission("existing", allowed=True)
+        existing = self.store.get("existing")
+        self.store.delete("case-1")
+        self.store.save(_case("new"))
+        self.assertEqual(self.store.get("existing"), existing)
+        self.store.save(replace(existing, created_at=NOW + timedelta(days=1),
+                                memory_reuse_allowed=False))
+        self.assertEqual(self.store.get("existing"), existing)
+        self.assertEqual(self.store.count(), 2)
+
+    def test_tombstones_contain_only_investigation_ids(self) -> None:
+        self.store.save(_case())
+        self.store.delete("case-1")
+        columns = self.store._raw.execute(
+            "PRAGMA table_info(investigation_tombstones)"
+        ).fetchall()
+        self.assertEqual([row["name"] for row in columns], ["record_id"])
+        self.assertEqual(tuple(self.store._raw.execute(
+            "SELECT * FROM investigation_tombstones"
+        ).fetchone()), ("case-1",))
+
 if __name__ == "__main__":
     unittest.main()
