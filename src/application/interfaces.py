@@ -7,6 +7,7 @@ decides which implementation to inject.
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol, TypeVar, runtime_checkable
 
@@ -211,6 +212,10 @@ class InvestigationStore(Protocol):
 
     def delete(self, record_id: str) -> bool:
         """Delete exactly this case; return false when the record is absent."""
+        ...
+
+    def cleanup_expired(self, *, now: datetime | None = None) -> int:
+        """Explicitly delete provably expired cases; retain ambiguous timestamps."""
         ...
 
     def set_memory_reuse_permission(self, record_id: str, *, allowed: bool) -> bool:
