@@ -385,6 +385,19 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
             raise
         return investigation.id
 
+    def delete(self, record_id: str) -> bool:
+        """Delete one investigation by ID, committing immediately if successful."""
+        conn = self._raw
+        try:
+            cursor = conn.execute(
+                "DELETE FROM investigations WHERE record_id = ?", (record_id,)
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        return cursor.rowcount > 0
+
     def set_memory_reuse_permission(self, record_id: str, *, allowed: bool) -> bool:
         """Record explicit operator consent, leaving payloads/timestamps intact."""
         conn = self._raw
