@@ -1,0 +1,12 @@
+# Example only: not installed or activated by the application.
+[Unit]
+Description=Daily TruthLens retention cleanup (UTC)
+
+[Timer]
+OnCalendar=*-*-* 02:00:00 UTC
+AccuracySec=1min
+Persistent=true
+Unit=truthlens-retention-cleanup.service
+
+[Install]
+WantedBy=timers.target

@@ -22,6 +22,22 @@ Rather than presenting claims as simply "true" or "false," TruthLens classifies 
 - **Explainable Verdicts** — Evidence-backed assessments with source citations
 - **Investigation Memory** — Tracks previous investigations for continuity
 
+Investigation retention is 90 days from the original persisted `created_at`.
+Trusted application callers can explicitly invoke
+`store.cleanup_expired(now=aware_datetime)` (or omit `now` to use current UTC).
+Cleanup deletes provably expired cases regardless of memory-reuse consent;
+invalid or timezone-naive legacy creation timestamps remain stored. Cleanup
+has a standalone command and an optional daily scheduler example documented in
+[Retention cleanup operations](docs/operations/retention-cleanup.md). No schedule
+is activated by the application. Ordinary saves
+preserve the original timestamp. Individual deletion and expiration cleanup
+both permanently protect removed IDs against ordinary recreation, using an
+ID-only SQLite tombstone table. Saves with a protected ID raise
+`sqlite3.IntegrityError`; there is no public operation to clear protection.
+Cleanup skips ambiguous legacy timestamps;
+individual deletion follows the operator's explicit choice regardless of age.
+IDs deleted before this protection was installed cannot be recovered.
+
 ## Tech Stack
 
 - **Backend:** Python, FastAPI
