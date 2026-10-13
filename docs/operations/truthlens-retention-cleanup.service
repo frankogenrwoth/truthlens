@@ -1,0 +1,12 @@
+# Example only: review paths and account before installation.
+[Unit]
+Description=TruthLens expired investigation cleanup
+
+[Service]
+Type=oneshot
+User=truthlens
+WorkingDirectory=/opt/truthlens
+ExecStart=/opt/truthlens/.venv/bin/python -B -m src.cleanup_investigations
+UMask=0077
+StandardOutput=journal
+StandardError=journal

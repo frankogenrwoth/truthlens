@@ -9,7 +9,12 @@ is passed in by the caller.
 The shape is:
 
     text_evidence -> extract_claims -> for each claim (analyze_claim)
-                  -> combine_verdicts -> save_verdict -> END
+                  -> combine_verdicts -> historical_memory -> save_verdict -> END
+
+Historical memory is optional and read only after the independent verdict
+has been built. It is exposed separately in graph state, never passed to
+the verdict-generating path. With no store or memory disabled this step
+is omitted; storage approval remains a separate decision.
 
 The per-claim fan-out uses `Send`: `extract_claims` returns one `Send`
 per `SubClaim`, so each claim is investigated in its own task, in
@@ -60,6 +65,7 @@ from src.infrastructure.pipeline.nodes import (
     build_analyze_claim_node,
     build_combine_verdicts_node,
     build_extract_claims_node,
+    build_historical_memory_node,
     build_store_document_node,
     build_text_evidence_node,
 )
@@ -70,6 +76,7 @@ NODE_EXTRACT_CLAIMS = "extract_claims"
 NODE_ANALYZE_CLAIM = "analyze_claim"
 NODE_COMBINE_VERDICTS = "combine_verdicts"
 NODE_SAVE_VERDICT = "save_verdict"
+NODE_HISTORICAL_MEMORY = "historical_memory"
 
 
 def _route_claims(
@@ -117,6 +124,7 @@ def build_pipeline_graph(
     budget: AgentBudget | None = None,
     critic: Critic | None = None,
     allowed_tools: list[str] | None = None,
+    historical_memory_enabled: bool = True,
 ) -> Any:
     """Compile a text-verification pipeline for ``mode``.
 
@@ -127,6 +135,9 @@ def build_pipeline_graph(
     `save_verdict` is registered only when a `store` is wired — a run
     with no persistence configured never attempts a write, so it never
     asks the operator about one.
+
+    Historical context requires the same injected store and can be disabled
+    independently of persistence. It cannot influence a completed verdict.
     """
     if not isinstance(mode, RetrievalMode):
         raise ValueError(f"unsupported retrieval mode: {mode!r}")
@@ -155,6 +166,10 @@ def build_pipeline_graph(
         NODE_COMBINE_VERDICTS, build_combine_verdicts_node(llm, prompts)
     )
     if store is not None:
+        if historical_memory_enabled:
+            builder.add_node(  # type: ignore[arg-type]
+                NODE_HISTORICAL_MEMORY, build_historical_memory_node(store)
+            )
         builder.add_node(  # type: ignore[arg-type]
             NODE_SAVE_VERDICT,
             build_store_document_node(
@@ -170,7 +185,11 @@ def build_pipeline_graph(
         [NODE_ANALYZE_CLAIM, NODE_COMBINE_VERDICTS],
     )
     builder.add_edge(NODE_ANALYZE_CLAIM, NODE_COMBINE_VERDICTS)
-    builder.add_edge(NODE_COMBINE_VERDICTS, NODE_SAVE_VERDICT if store else END)
+    if store is not None and historical_memory_enabled:
+        builder.add_edge(NODE_COMBINE_VERDICTS, NODE_HISTORICAL_MEMORY)
+        builder.add_edge(NODE_HISTORICAL_MEMORY, NODE_SAVE_VERDICT)
+    else:
+        builder.add_edge(NODE_COMBINE_VERDICTS, NODE_SAVE_VERDICT if store else END)
     if store is not None:
         builder.add_edge(NODE_SAVE_VERDICT, END)
 

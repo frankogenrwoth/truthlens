@@ -443,10 +443,10 @@ class SaveVerdictTest(unittest.TestCase):
     def _store(self) -> Any:
         tmp = tempfile.TemporaryDirectory()
         store = SqliteInvestigationStore(Path(tmp.name) / "tl.db")
-        self.addCleanup(store.close)
         self.addCleanup(tmp.cleanup)
+        self.addCleanup(store.close)
         return store
-
+    
     def test_the_verdict_is_saved_and_persisted(self) -> None:
         store = self._store()
         interaction = _Approving(approve=True)
