@@ -20,6 +20,7 @@ never share state.
 from __future__ import annotations
 
 import uuid
+from threading import Lock
 from typing import Any
 
 from langgraph.types import Command
@@ -63,8 +64,8 @@ def run_with_interactions(
     replays and picks up the answer where it left off.
 
     `max_rounds` bounds how many times a run may be re-entered; exceeding
-    it means an interaction layer is not converging, and the run is
-    abandoned rather than left spinning.
+    it stops the driver rather than spinning. Checkpoints remain resumable;
+    this helper does not own the caller's thread or delete its state.
     """
     result = graph.invoke(initial_state, config)
     for _ in range(max_rounds):
@@ -74,6 +75,8 @@ def run_with_interactions(
         interaction.present(pending)
         answer = interaction.collect()
         result = graph.invoke(Command(resume=answer), config)
+    if pending_question(result) is None:
+        return result
     raise RuntimeError(
         f"workflow did not settle after {max_rounds} interaction rounds"
     )
@@ -115,6 +118,8 @@ class LangChainTextAdapter(ClaimAnalysisWorkflow):
         self._interaction = interaction or NonInteractiveUserInteraction()
         self._store = store
         self._checkpointer = resolve_checkpointer(checkpointer)
+        self._abandoned_sessions: set[str] = set()
+        self._session_lock = Lock()
         self._budget = budget
         self._graphs = {
             mode: build_pipeline_graph(
@@ -134,6 +139,29 @@ class LangChainTextAdapter(ClaimAnalysisWorkflow):
             for mode in RetrievalMode
         }
 
+    @property
+    def abandoned_session_ids(self) -> tuple[str, ...]:
+        """Stopped driver sessions awaiting explicit checkpoint disposal."""
+        with self._session_lock:
+            return tuple(sorted(self._abandoned_sessions))
+
+    def abandon_session(self, thread_id: str) -> bool:
+        """Explicitly discard a stopped session; active adapter runs are ineligible.
+
+        Call only after deciding this session will not be resumed. Other
+        threads, including those currently waiting for approval, are untouched.
+        If resuming through a lower-level graph caller, wait for it to stop
+        before discarding this same thread.
+        Unknown/already discarded IDs return false. Failed deletion retains
+        the ID so cleanup can be retried.
+        """
+        with self._session_lock:
+            if thread_id not in self._abandoned_sessions:
+                return False
+            self._checkpointer.delete_thread(thread_id)
+            self._abandoned_sessions.remove(thread_id)
+            return True
+
     def run(
         self,
         claim: str,
@@ -152,15 +180,31 @@ class LangChainTextAdapter(ClaimAnalysisWorkflow):
         into claims itself. Both `claim` and `text` are seeded into the
         state: `text_evidence` prefers `text` and falls back to `claim`,
         so either key works.
+
+        Completed runs release only their own checkpoints. If driving fails
+        (including interruption by the operator), preserve the thread and
+        expose its ID in `abandoned_session_ids` and an exception note.
+        Explicit `abandon_session` discards it once resumption is ruled out.
         """
-        result = run_with_interactions(
-            self._graphs[mode],
-            self._interaction,
-            {"text": claim, "claim": claim, "mode": mode},
-            {
-                "configurable": {"thread_id": uuid.uuid4().hex},
-                "recursion_limit": (self._budget or AgentBudget()).graph_recursion_limit,
-            },
-            max_rounds=self.max_question_rounds,
-        )
-        return result["investigation"]
+        thread_id = uuid.uuid4().hex
+        try:
+            result = run_with_interactions(
+                self._graphs[mode],
+                self._interaction,
+                {"text": claim, "claim": claim, "mode": mode},
+                {
+                    "configurable": {"thread_id": thread_id},
+                    "recursion_limit": (self._budget or AgentBudget()).graph_recursion_limit,
+                },
+                max_rounds=self.max_question_rounds,
+            )
+            investigation = result["investigation"]
+            self._checkpointer.delete_thread(thread_id)
+            return investigation
+        except BaseException as exc:
+            # Never discard an interrupted checkpoint merely because its
+            # driver stopped. Preserve exception types (e.g. PermissionError).
+            with self._session_lock:
+                self._abandoned_sessions.add(thread_id)
+            exc.add_note(f"TruthLens session retained: {thread_id}")
+            raise
