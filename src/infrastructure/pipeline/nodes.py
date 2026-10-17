@@ -807,14 +807,20 @@ def _fanout_sub_claim(state: dict[str, Any]) -> SubClaim:
 
     Read from the `fanout_*` keys the graph injected. Falls back to the
     run-level `claim` so the node is still callable directly in a test
-    with a plain dict state.
+    with a plain dict state. Recover entity metadata from the original
+    shared sub-claims by ID; the four fan-out keys are not a complete claim.
     """
     text = state.get(FANOUT_CLAIM_TEXT) or state.get("claim") or ""
+    claim_id = str(state.get(FANOUT_CLAIM_ID) or "c1")
+    original = next(
+        (claim for claim in state.get("sub_claims") or [] if claim.claim_id == claim_id),
+        None,
+    )
     return SubClaim(
-        claim_id=str(state.get(FANOUT_CLAIM_ID) or "c1"),
+        claim_id=claim_id,
         text=str(text),
         source_span=state.get(FANOUT_CLAIM_SPAN),
-        entities=[],
+        entities=list(original.entities) if original is not None else [],
         search_hints=list(state.get(FANOUT_CLAIM_HINTS) or []),
     )
 
