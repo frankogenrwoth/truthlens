@@ -128,7 +128,23 @@ class EntityAndReducerStateTest(unittest.TestCase):
                 finally:
                     store.close()
 
+    def test_combiner_keeps_reduced_results_without_duplicate_appends(self) -> None:
+        state = _graph().invoke(_initial())
+        self.assertEqual(len(state["claim_verdicts"]), 2)
+        self.assertEqual(len(state["investigation"].claim_verdicts), 2)
+        self.assertEqual(state["steps"], 5)
+        self.assertEqual(len(state["trace"]), 5)
+        self.assertEqual(state["claim_verdicts"][0].verdict.explanation, "")
+        self.assertTrue(state["investigation"].claim_verdicts[0].verdict.explanation)
 
+    def test_optional_analysis_is_passthrough_without_an_extra_model_call(self) -> None:
+        supplied = ClaimAnalysis(claim_summary="Caller supplied", entities=["Kampala"])
+        for extra in ({}, {"analysis": None}, {"analysis": supplied}):
+            with self.subTest(extra=extra):
+                llm = _LLM(CLAIMS)
+                state = _graph(llm=llm).invoke({**_initial(), **extra})
+                self.assertEqual(state["investigation"].analysis, extra.get("analysis"))
+                self.assertEqual(llm.structured_types, ["ClaimExtractionModel", "SummaryModel"])
 
 
 class SessionLifecycleTest(unittest.TestCase):
