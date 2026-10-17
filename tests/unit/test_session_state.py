@@ -129,5 +129,152 @@ class EntityAndReducerStateTest(unittest.TestCase):
                     store.close()
 
 
+
+
+class SessionLifecycleTest(unittest.TestCase):
+    def assert_thread_deleted(self, saver: Any, thread_id: str) -> None:
+        # Inspect all three stores, without get_tuple recreating empty defaultdict keys.
+        self.assertNotIn(thread_id, saver.storage)
+        self.assertFalse(any(key[0] == thread_id for key in saver.writes))
+        self.assertFalse(any(key[0] == thread_id for key in saver.blobs))
+
+    def test_completed_adapter_run_releases_only_its_thread(self) -> None:
+        saver = build_checkpointer()
+        external_graph = _graph(saver=saver)
+        external_graph.invoke(_initial(), _config("caller-owned"))
+        adapter = _adapter(saver=saver)
+        with patch.object(saver, "delete_thread", wraps=saver.delete_thread) as deleted:
+            first = adapter.run(TEXT)
+            second = adapter.run(TEXT)
+        ids = [call.args[0] for call in deleted.call_args_list]
+        self.assertEqual(len(ids), 2)
+        self.assertNotEqual(ids[0], ids[1])
+        self.assertNotEqual(first.id, second.id)
+        for thread_id in ids:
+            self.assert_thread_deleted(saver, thread_id)
+        self.assertIsNotNone(saver.get_tuple(_config("caller-owned")))
+        self.assertEqual(adapter.abandoned_session_ids, ())
+
+    def test_final_allowed_approval_round_returns_and_cleans_up(self) -> None:
+        for answers in (("y",), ("n",), ("maybe", "y")):
+            with self.subTest(answers=answers):
+                saver, store = build_checkpointer(), _Store()
+                adapter = _adapter(saver=saver, store=store, interaction=_Operator(*answers))
+                adapter.max_question_rounds = len(answers)
+                investigation = adapter.run(TEXT)
+                self.assertIsNotNone(investigation.verdict)
+                self.assertEqual(len(store.saved), int(answers[-1] == "y"))
+                self.assertEqual(dict(saver.storage), {})
+                self.assertEqual(dict(saver.writes), {})
+                self.assertEqual(saver.blobs, {})
+
+    def test_no_questions_can_complete_with_zero_interaction_rounds(self) -> None:
+        saver = build_checkpointer()
+        adapter = _adapter(saver=saver)
+        adapter.max_question_rounds = 0
+        self.assertIsNotNone(adapter.run(TEXT).verdict)
+        self.assertEqual(dict(saver.storage), {})
+
+    def test_storage_failure_is_terminal_and_releases_checkpoints(self) -> None:
+        saver = build_checkpointer()
+        result = _adapter(saver=saver, store=_Store(fail=True)).run(TEXT)
+        self.assertIsNotNone(result.verdict)
+        self.assertEqual(dict(saver.storage), {})
+
+    def test_round_limit_preserves_pending_state_until_explicit_abandonment(self) -> None:
+        saver, store = build_checkpointer(), _Store()
+        adapter = _adapter(saver=saver, store=store, interaction=_Operator("maybe"))
+        adapter.max_question_rounds = 1
+        with self.assertRaisesRegex(RuntimeError, "did not settle") as raised:
+            adapter.run(TEXT)
+        thread_id, = adapter.abandoned_session_ids
+        self.assertIn(thread_id, " ".join(raised.exception.__notes__))
+        graph = adapter._graphs[RetrievalMode.GROUNDED]
+        self.assertTrue(graph.get_state(_config(thread_id)).interrupts)
+        self.assertEqual(store.saved, [])
+        self.assertTrue(adapter.abandon_session(thread_id))
+        self.assert_thread_deleted(saver, thread_id)
+        self.assertFalse(adapter.abandon_session(thread_id))
+        self.assertEqual(adapter.abandoned_session_ids, ())
+
+    def test_stopped_driver_can_resume_with_the_same_thread_before_discard(self) -> None:
+        saver, store = build_checkpointer(), _Store()
+        adapter = _adapter(saver=saver, store=store, interaction=_Operator("maybe"))
+        adapter.max_question_rounds = 1
+        with self.assertRaises(RuntimeError):
+            adapter.run(TEXT)
+        thread_id, = adapter.abandoned_session_ids
+        graph = adapter._graphs[RetrievalMode.GROUNDED]
+        resumed = graph.invoke(Command(resume="y"), _config(thread_id))
+        self.assertEqual(resumed["store_status"], "stored")
+        self.assertEqual(len(store.saved), 1)
+        self.assertTrue(adapter.abandon_session(thread_id))
+        self.assert_thread_deleted(saver, thread_id)
+
+    def test_operator_failure_and_keyboard_interrupt_preserve_checkpoint(self) -> None:
+        for failure in (OSError("terminal disconnected"), KeyboardInterrupt()):
+            with self.subTest(failure=type(failure).__name__):
+                saver = build_checkpointer()
+                operator = _Operator()
+                adapter = _adapter(saver=saver, store=_Store(), interaction=operator)
+                with patch.object(operator, "collect", side_effect=failure):
+                    with self.assertRaises(type(failure)):
+                        adapter.run(TEXT)
+                thread_id, = adapter.abandoned_session_ids
+                self.assertTrue(adapter._graphs[RetrievalMode.GROUNDED].get_state(
+                    _config(thread_id)).interrupts)
+                adapter.abandon_session(thread_id)
+                self.assert_thread_deleted(saver, thread_id)
+
+    def test_failed_deletion_remains_available_for_cleanup_retry(self) -> None:
+        saver = build_checkpointer()
+        adapter = _adapter(saver=saver)
+        with patch.object(saver, "delete_thread", side_effect=RuntimeError("cleanup failed")):
+            with self.assertRaisesRegex(RuntimeError, "cleanup failed"):
+                adapter.run(TEXT)
+            thread_id, = adapter.abandoned_session_ids
+            with self.assertRaisesRegex(RuntimeError, "cleanup failed"):
+                adapter.abandon_session(thread_id)
+            self.assertEqual(adapter.abandoned_session_ids, (thread_id,))
+        self.assertTrue(adapter.abandon_session(thread_id))
+        self.assert_thread_deleted(saver, thread_id)
+
+    def test_two_simultaneous_sessions_abandon_one_and_resume_the_other(self) -> None:
+        waiting, release = Event(), Event()
+
+        class ConcurrentOperator(_Operator):
+            def collect(self) -> str:
+                if current_thread().name.startswith("pending"):
+                    waiting.set()
+                    if not release.wait(10):
+                        raise TimeoutError("test approval was not released")
+                    return "y"
+                raise OSError("abandoned terminal")
+
+        saver, store = build_checkpointer(), _Store()
+        adapter = _adapter(saver=saver, store=store, interaction=ConcurrentOperator())
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="pending") as pool:
+            future = pool.submit(adapter.run, TEXT)
+            try:
+                self.assertTrue(waiting.wait(10))
+                active_id, = saver.storage
+                self.assertFalse(adapter.abandon_session(active_id))
+                with self.assertRaises(OSError):
+                    adapter.run(TEXT)
+                abandoned_id, = adapter.abandoned_session_ids
+                self.assertNotEqual(active_id, abandoned_id)
+                self.assertTrue(adapter.abandon_session(abandoned_id))
+                self.assert_thread_deleted(saver, abandoned_id)
+                self.assertTrue(adapter._graphs[RetrievalMode.GROUNDED].get_state(
+                    _config(active_id)).interrupts)
+                self.assertEqual(store.saved, [])
+            finally:
+                release.set()
+            self.assertIsNotNone(future.result(timeout=10).verdict)
+        self.assertEqual(len(store.saved), 1)
+        self.assert_thread_deleted(saver, active_id)
+        self.assertEqual(adapter.abandoned_session_ids, ())
+
+
 if __name__ == "__main__":
     unittest.main()
