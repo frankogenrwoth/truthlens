@@ -1049,9 +1049,9 @@ class CombineVerdictsNodeTest(unittest.TestCase):
         out = self._run([_verdict("c1", "a", VerdictCategory.SUPPORTED)])
         self.assertEqual(out["investigation"].steps_taken, 4)
 
-    def test_the_verdict_node_writes_no_per_claim_verdicts_back(self) -> None:
-        # The aggregate is the one place they live; the reduced channel
-        # would otherwise accumulate them again.
+    def test_the_verdict_node_returns_an_empty_delta_without_clearing(self) -> None:
+        # Existing reduced results remain; formatted aggregate copies must
+        # not be appended again and double-counted.
         out = self._run([_verdict("c1", "a", VerdictCategory.SUPPORTED)])
         self.assertEqual(out["claim_verdicts"], [])
 

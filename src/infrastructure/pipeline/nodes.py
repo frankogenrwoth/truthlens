@@ -117,6 +117,8 @@ class InvestigationState(TypedDict, total=False):
 
     claim: str
     mode: RetrievalMode
+    # Optional legacy/caller-supplied analysis. The multi-claim pipeline
+    # populates sub_claims and claim_verdicts instead; no extra model call.
     analysis: ClaimAnalysis | None
     evidence: EvidenceDocumentList
     verdict: Verdict | None
@@ -601,9 +603,9 @@ def build_combine_verdicts_node(
         return {
             "verdict": verdict,
             "evidence": evidence,
-            # Cleared so the aggregate, not the reduced channel, is the one
-            # place the per-claim verdicts live. With `operator.add` this
-            # adds nothing; without the reducer it would matter.
+            # Empty delta: retain the collected results without appending
+            # the formatted copies again. operator.add does not clear this
+            # channel; the aggregate holds the reader-facing explanations.
             "claim_verdicts": [],
             "investigation": _build_investigation(
                 state, verdict, attached, evidence, steps_taken=steps
