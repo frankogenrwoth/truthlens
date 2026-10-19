@@ -162,5 +162,88 @@ class EvidenceBackedVerdictTest(unittest.TestCase):
                          [VerdictCategory.SUPPORTED, VerdictCategory.REFUTED, VerdictCategory.UNVERIFIED])
 
 
+def _search(payload: Any) -> TavilySearchClient:
+    # Exercise the real mapper without constructing a live SDK client.
+    client = object.__new__(TavilySearchClient)
+    client._client = SimpleNamespace(search=Mock(return_value=payload))
+    client._default_depth, client._max_results, client._include_answer = "advanced", 5, "basic"
+    return client
+
+
+class SearchResponseValidationTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.valid = {"title": "Unit source", "url": "https://unit.invalid/source", "content": "Unit excerpt", "score": 0.8,
+                      "published_date": "2026-01-01", "favicon": "https://unit.invalid/icon", "id": "unit-result"}
+
+    def test_valid_results_survive_malformed_siblings_in_either_order(self) -> None:
+        for bad in ("BROKEN", None, 4, [], {}, {"url": "javascript:unit"}):
+            for results in ([bad, self.valid], [self.valid, bad]):
+                with self.subTest(bad=bad, valid_first=results[0] is self.valid):
+                    response = _search({"results": results}).search("unit")
+                    self.assertEqual(len(response.results), 1)
+                    self.assertEqual(response.results[0].url, self.valid["url"])
+
+    def test_invalid_field_types_and_source_identities_are_skipped(self) -> None:
+        for key, values in {
+            "url": [None, 3, [], "", " ", "not-a-url", "https://", "https://unit.invalid:bad", "https://unit .invalid",
+                    "https://unit.invalid/\x00", "https://unit.invalid/\x7f"],
+            "title": [3, {}, []], "content": [3, {}, []],
+            "published_date": [3, []], "favicon": [{}, False], "id": [[], 3],
+        }.items():
+            for value in values:
+                with self.subTest(field=key, value=value):
+                    response = _search({"results": [{**self.valid, key: value}, self.valid]}).search("unit")
+                    self.assertEqual(len(response.results), 1)
+                    self.assertEqual(response.results[0].result_id, "unit-result")
+
+    def test_malformed_and_nonfinite_scores_do_not_poison_valid_results(self) -> None:
+        for score in ("high", "", True, {}, [], "NaN", float("inf"), float("-inf"), 10 ** 1000):
+            with self.subTest(score=str(score)[:20]):
+                response = _search({"results": [{**self.valid, "score": score}, self.valid]}).search("unit")
+                self.assertEqual(len(response.results), 1)
+
+    def test_valid_source_and_response_metadata_are_preserved(self) -> None:
+        result = _search({"results": [self.valid], "query": "returned-unit-query", "answer": "Unit answer",
+                          "response_time": "0.2", "request_id": "unit-request"}).search("unit")
+        hit = result.results[0]
+        self.assertEqual((hit.title, hit.url, hit.content, hit.score),
+                         (self.valid["title"], self.valid["url"], self.valid["content"], 0.8))
+        self.assertEqual((hit.published_date, hit.favicon, hit.result_id),
+                         (self.valid["published_date"], self.valid["favicon"], "unit-result"))
+        self.assertEqual((result.query, result.answer, result.response_time, result.request_id),
+                         ("returned-unit-query", "Unit answer", 0.2, "unit-request"))
+
+    def test_optional_fields_keep_defaults_and_numeric_score_strings_work(self) -> None:
+        for score in (None, 0, "0.5"):
+            hit = _search({"results": [{"url": self.valid["url"], "score": score}]}).search("unit").results[0]
+            self.assertEqual(hit.title, self.valid["url"])
+            self.assertEqual(hit.content, "")
+            self.assertEqual(hit.score, 0 if score is None else float(score))
+
+    def test_bad_optional_response_metadata_does_not_discard_valid_results(self) -> None:
+        response = _search({"results": [self.valid], "answer": {}, "response_time": "fast", "request_id": []}).search("unit")
+        self.assertEqual(len(response.results), 1)
+        self.assertIsNone(response.answer)
+        self.assertIsNone(response.response_time)
+        self.assertIsNone(response.request_id)
+
+    def test_provider_errors_and_invalid_results_container_remain_errors(self) -> None:
+        for results in ({}, "broken", 3, False):
+            with self.subTest(results=results), self.assertRaises(ValueError):
+                _search({"results": results}).search("unit")
+        client = _search({})
+        client._client.search.side_effect = TimeoutError("Unit provider unavailable")
+        with self.assertRaises(TimeoutError):
+            client.search("unit")
+        self.assertEqual(_search({"results": []}).search("unit").results, [])
+
+    def test_real_mapper_results_reach_the_workflow_and_citations(self) -> None:
+        verdict = _run([ModelTurn(tool_calls=[_call("query_web")]), _answer()],
+                       search=_search({"results": ["BROKEN", self.valid]}))
+        self.assertIs(verdict.verdict.category, VerdictCategory.SUPPORTED)
+        self.assertEqual([e.text for e in verdict.evidence], ["Unit excerpt"])
+        self.assertEqual([c.url for c in verdict.verdict.citations], [self.valid["url"]])
+
+
 if __name__ == "__main__":
     unittest.main()
