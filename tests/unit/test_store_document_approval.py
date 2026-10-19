@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from src.adapters.langchain_text_adapter import LangChainTextAdapter
-from src.domain.interaction import Answer, Question
+from src.domain.interaction import Answer, Question, parse_answer
 from src.domain.models import (
     Claim,
     Investigation,
@@ -52,10 +52,9 @@ class _ScriptedInteraction:
 
     def ask(self, question: Question) -> Answer:
         self.questions.append(question)
-        raw = self._answers.pop(0) if self._answers else ""
-        if raw == "":
-            return Answer(question.id, "", self._default, auto=True)
-        return Answer(question.id, str(raw), question.default)
+        raw = self._answers.pop(0) if self._answers else ("yes" if self._default else "no")
+        parsed = parse_answer(question, str(raw))
+        return Answer(question.id, str(raw), parsed.value if parsed.ok else None)
 
     def present(self, payload: dict[str, Any]) -> None:
         return None
@@ -198,7 +197,7 @@ class RequireApprovalTest(unittest.TestCase):
         question = interaction.questions[0]
         self.assertEqual(question.id, "approve_store_document")
         self.assertEqual(question.kind.value, "yes_no")
-        self.assertIs(question.default, True)
+        self.assertIs(question.default, False)
         self.assertIn("Kampala", question.hint)
 
     def test_refusal_is_reported_as_not_approved(self) -> None:
@@ -250,15 +249,15 @@ class StoreDocumentNodeTest(unittest.TestCase):
         self.assertIsNone(out["store_record_id"])
         self.assertEqual(store.saved, [])
 
-    def test_auto_approval_is_flagged_on_the_result(self) -> None:
+    def test_automatic_answer_is_flagged_but_cannot_approve_storage(self) -> None:
         store = _RecordingStore()
         node = build_store_document_node(NonInteractiveUserInteraction(), store)
 
         out = node(_state())
 
-        self.assertEqual(out["store_status"], "stored")
+        self.assertEqual(out["store_status"], "declined")
         self.assertTrue(out["store_auto_approved"])
-        self.assertIs(store.saved[0].memory_reuse_allowed, False)
+        self.assertEqual(store.saved, [])
 
     def test_approval_disabled_never_asks(self) -> None:
         interaction = _ScriptedInteraction(default=False)
@@ -278,17 +277,17 @@ class StoreDocumentNodeTest(unittest.TestCase):
                 with tempfile.TemporaryDirectory() as tmp:
                     with SqliteInvestigationStore(Path(tmp) / "consent.db") as store:
                         node = build_store_document_node(
-                            NonInteractiveUserInteraction(), store,
+                            _ScriptedInteraction(), store,
                             approval_enabled=approval_enabled,
                         )
                         out = node(_state())
                         self.assertEqual(out["store_status"], "stored")
-                        self.assertTrue(out["store_auto_approved"])
+                        self.assertEqual(out["store_auto_approved"], not approval_enabled)
                         self.assertIs(store.get("inv-1").memory_reuse_allowed, False)
 
     def test_storage_failure_is_recorded_not_raised(self) -> None:
         store = _RecordingStore(fail=True)
-        node = build_store_document_node(NonInteractiveUserInteraction(), store)
+        node = build_store_document_node(_ScriptedInteraction(), store)
 
         out = node(_state())
 
@@ -309,7 +308,7 @@ class StoreDocumentNodeTest(unittest.TestCase):
             db_path = Path(tmp) / "approvals.db"
             with SqliteInvestigationStore(db_path) as store:
                 node = build_store_document_node(
-                    NonInteractiveUserInteraction(), store
+                    _ScriptedInteraction(), store
                 )
                 out = node(_state())
             self.assertEqual(out["store_status"], "stored")
@@ -377,7 +376,7 @@ class PipelineApprovalGateTest(unittest.TestCase):
             self.assertEqual(store.count(), 1)  # approved on the retry
             store.close()
 
-    def test_non_interactive_run_saves_without_asking(self) -> None:
+    def test_non_interactive_run_completes_without_an_unapproved_save(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             store = SqliteInvestigationStore(Path(tmp) / "pipeline.db")
             store.open()
@@ -387,13 +386,12 @@ class PipelineApprovalGateTest(unittest.TestCase):
             investigation = adapter.run("Kampala is the capital")
 
             self.assertEqual(operator.prompts, [])  # never suspended
-            self.assertEqual(store.count(), 1)  # assumed approved
-            self.assertIsNotNone(store.get(investigation.id))
-            self.assertIs(store.get(investigation.id).memory_reuse_allowed, False)
+            self.assertEqual(store.count(), 0)
+            self.assertIsNone(store.get(investigation.id))
             store.close()
 
     def test_operator_who_never_answers_cannot_get_a_write_through(self) -> None:
-        """The gate is fail-open for unattended runs, not for absent answers.
+        """Unattended runs and absent answers cannot authorize a write.
 
         With no operator ever typing, an interactive session must decline:
         resolving the fail-open default here would let a dead terminal
