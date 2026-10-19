@@ -19,7 +19,9 @@ import tempfile
 import unittest
 import uuid
 from pathlib import Path
+from threading import Barrier, Lock, get_ident
 from typing import Any
+from unittest.mock import Mock
 
 from langgraph.types import Command
 
@@ -37,7 +39,7 @@ from src.domain.models import (
 from src.infrastructure.checkpointer import build_checkpointer
 from src.infrastructure.investigation_store import SqliteInvestigationStore
 from src.infrastructure.llm_client import MockLLMClient
-from src.infrastructure.pipeline.agent_tools import Critic
+from src.infrastructure.pipeline.agent_tools import Critic, CriticReport
 from src.infrastructure.pipeline.graph import (
     NODE_ANALYZE_CLAIM,
     NODE_COMBINE_VERDICTS,
@@ -334,6 +336,62 @@ class FanOutTest(unittest.TestCase):
             entry["claim_id"] for entry in state["trace"] if entry["node"] == NODE_ANALYZE_CLAIM
         }
         self.assertEqual(ids, {"c1", "c2"})
+
+
+class ParallelToolAllowListTest(unittest.TestCase):
+    def test_parallel_claims_enforce_empty_and_restricted_catalogues(self) -> None:
+        claims = [{"text": "Unit alpha authorization claim"}, {"text": "Unit beta authorization claim"}]
+        for allowed, expected in (([], []), (["query_web"], ["query_web"])):
+            with self.subTest(allowed=allowed):
+                barrier, lock = Barrier(2), Lock()
+                offered: dict[str, list[list[str]]] = {}
+                first_turn_threads: set[int] = set()
+
+                class _ParallelModel(MockLLMClient):
+                    def complete_with_tools(self, messages: Any, *, tools: Any, **kwargs: Any) -> ModelTurn:
+                        text = next(claim["text"] for claim in claims if f'"{claim["text"]}"' in messages[1].content)
+                        with lock:
+                            turns = offered.setdefault(text, [])
+                            first = not turns
+                            turns.append([spec.name for spec in tools])
+                            if first:
+                                first_turn_threads.add(get_ident())
+                        if first:
+                            # Both real LangGraph tasks must overlap before either proceeds.
+                            barrier.wait(timeout=10)
+                            return ModelTurn(tool_calls=[
+                                ToolCall(id=name, name=name, arguments={"query": text})
+                                for name in ("query_corpus", "query_web", "critic", "unknown_tool")
+                            ])
+                        return ModelTurn(content=(
+                            '{"category":"unverified","confidence":0,"assessment":"Unit parallel fixture."}'
+                        ))
+
+                client = _ParallelModel(
+                    model="mock", prompts=PROMPTS,
+                    structured={"claim_extractor": {"claims": claims}},
+                )
+                corpus, search, critic = _Corpus(), _Search(), Mock(spec=Critic)
+                critic.review.return_value = CriticReport(sufficient=False, gaps=["Unit fixture"])
+                state = _run(_graph(
+                    client, allowed_tools=allowed, corpus=corpus, search=search, critic=critic,
+                ), text=". ".join(claim["text"] for claim in claims))
+
+                self.assertEqual(len(first_turn_threads), 2)
+                self.assertEqual(offered, {claim["text"]: [expected, expected] for claim in claims})
+                self.assertEqual(corpus.queries, [])
+                self.assertEqual(sorted(search.queries), sorted(claim["text"] for claim in claims) if expected else [])
+                critic.review.assert_not_called()
+                self.assertEqual(allowed, expected)
+                self.assertEqual(len(state["claim_verdicts"]), 2)
+                self.assertEqual(_trace_nodes(state).count(NODE_ANALYZE_CLAIM), 2)
+                for verdict in state["claim_verdicts"]:
+                    self.assertEqual(verdict.iterations, 2)
+                    self.assertEqual(verdict.stop_reason, "final_answer")
+                    self.assertEqual([call["name"] for call in verdict.tool_calls if call["ok"]], expected)
+                    self.assertTrue(all("not available" in call["error"] for call in verdict.tool_calls if not call["ok"]))
+                    if not expected:
+                        self.assertEqual(verdict.evidence, [])
 
 
 # --- the zero-claim route ------------------------------------------------

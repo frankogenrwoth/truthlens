@@ -332,7 +332,9 @@ def build_analyze_claim_node(
         sub_claim = _fanout_sub_claim(state)
         context = _execution_context(state)
         permissions = context.permissions
-        specs = build_tool_specs(permissions, allowed=list(allowed_tools or []) or None)
+        specs = build_tool_specs(
+            permissions, allowed=list(allowed_tools) if allowed_tools is not None else None
+        )
         if not budget.critic_enabled:
             specs = [spec for spec in specs if spec.name != TOOL_CRITIC]
         handlers = build_tool_handlers(
