@@ -449,11 +449,11 @@ class ExtractClaimsNodeTest(unittest.TestCase):
 
 
 class AgentLoopTest(unittest.TestCase):
-    def test_a_plain_answer_becomes_the_claim_verdict(self) -> None:
+    def test_a_plain_answer_without_evidence_remains_unverified(self) -> None:
         claim_verdict = _run([ModelTurn(content=ANSWER)])
-        self.assertIs(claim_verdict.verdict.category, VerdictCategory.SUPPORTED)
-        self.assertEqual(claim_verdict.verdict.confidence, 0.9)
-        self.assertIn("sources agree", claim_verdict.assessment)
+        self.assertIs(claim_verdict.verdict.category, VerdictCategory.UNVERIFIED)
+        self.assertIsNone(claim_verdict.verdict.confidence)
+        self.assertIn("No relevant evidence", claim_verdict.assessment)
 
     def test_the_agent_works_on_the_fanned_out_claim_not_the_document(self) -> None:
         # The `Send` payload, not the run-level `claim`, is the unit of work.
@@ -520,7 +520,8 @@ class AgentLoopTest(unittest.TestCase):
         self.assertTrue(claim_verdict.verdict.citations[0].url.startswith("https://x/"))
 
     def test_a_fenced_json_answer_is_still_read(self) -> None:
-        claim_verdict = _run([ModelTurn(content=f"```json\n{ANSWER}\n```")])
+        claim_verdict = _run([ModelTurn(tool_calls=[_call("query_corpus")]),
+                             ModelTurn(content=f"```json\n{ANSWER}\n```")])
         self.assertIs(claim_verdict.verdict.category, VerdictCategory.SUPPORTED)
 
     def test_an_unknown_category_degrades_to_unverified(self) -> None:
@@ -531,6 +532,7 @@ class AgentLoopTest(unittest.TestCase):
 
     def test_an_out_of_range_confidence_is_clamped(self) -> None:
         claim_verdict = _run([
+            ModelTurn(tool_calls=[_call("query_corpus")]),
             ModelTurn(content='{"category": "supported", "confidence": 4.2}')
         ])
         self.assertEqual(claim_verdict.verdict.confidence, 1.0)
@@ -771,7 +773,8 @@ class ToolAccessTest(unittest.TestCase):
 
     def test_an_empty_allow_list_still_produces_a_verdict(self) -> None:
         claim_verdict = _run([ModelTurn(content=ANSWER)], allowed_tools=[])
-        self.assertIs(claim_verdict.verdict.category, VerdictCategory.SUPPORTED)
+        self.assertIs(claim_verdict.verdict.category, VerdictCategory.UNVERIFIED)
+        self.assertIsNone(claim_verdict.verdict.confidence)
 
     def test_a_failing_tool_does_not_end_the_run(self) -> None:
         class _Exploding:
@@ -785,7 +788,7 @@ class ToolAccessTest(unittest.TestCase):
         self.assertEqual(claim_verdict.evidence, [])
         failed = [c for c in claim_verdict.tool_calls if not c["ok"]]
         self.assertIn("unreachable", failed[0]["error"])
-        self.assertIs(claim_verdict.verdict.category, VerdictCategory.SUPPORTED)
+        self.assertIs(claim_verdict.verdict.category, VerdictCategory.UNVERIFIED)
 
     def test_a_failed_search_is_not_logged_as_a_successful_empty_one(self) -> None:
         # A timeout and a search that found nothing look identical unless
@@ -1104,7 +1107,7 @@ class CombineVerdictsNodeTest(unittest.TestCase):
         self.assertIs(out["verdict"].category, VerdictCategory.MIXED)
 
     def test_the_summary_leads_with_the_model_sentence(self) -> None:
-        out = self._run([_verdict("c1", "a", VerdictCategory.SUPPORTED)])
+        out = self._run([_verdict("c1", "a", VerdictCategory.SUPPORTED, evidence_source="corpus/unit.md")])
         self.assertTrue(out["verdict"].explanation.startswith("The text is partly accurate."))
 
     def test_the_summary_lists_every_claim(self) -> None:

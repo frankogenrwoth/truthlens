@@ -931,7 +931,9 @@ def _build_claim_verdict(
         for item in evidence
     ]
     model = _parse_agent_verdict(verdict_text, prompts)
-    if model is None:
+    # A readable model answer is not evidence. Empty retrieval cannot establish
+    # a definitive category or positive confidence, even if the model insists.
+    if model is None or not evidence:
         return ClaimVerdict(
             sub_claim=sub_claim,
             verdict=Verdict(
@@ -1006,6 +1008,8 @@ def _document_summary(
     always reports what it concluded.
     """
     lead = _summary_sentence(llm, prompts, state, claim_verdicts)
+    if not any(item.evidence for item in claim_verdicts):
+        lead = ""  # Model prose cannot assert support that retrieval did not establish.
     return compose_document_summary(None, claim_verdicts, lead=lead)
 
 
@@ -1100,16 +1104,21 @@ def _evidence_from_payload(name: str, payload: str) -> list[EvidenceDocument]:
     for hit in hits:
         if not isinstance(hit, dict):
             continue
+        text = hit.get("text")
+        source = hit.get("source") if name == TOOL_QUERY_CORPUS else "web_search"
+        url = hit.get("url")
+        if not isinstance(text, str) or not text.strip():
+            continue
+        if not isinstance(source, str) or not source.strip():
+            continue
+        if name == TOOL_QUERY_WEB and (not isinstance(url, str) or not url.strip()):
+            continue
         documents.append(
             EvidenceDocument(
                 title=str(hit.get("title") or ""),
-                source=(
-                    str(hit.get("source") or "")
-                    if name == TOOL_QUERY_CORPUS
-                    else "web_search"
-                ),
-                url=hit.get("url"),
-                text=str(hit.get("text") or ""),
+                source=source,
+                url=url,
+                text=text,
                 score=float(hit.get("score") or 0.0),
                 metadata={"source_type": name},
             )
