@@ -705,6 +705,7 @@ def build_store_document_node(
                     "to the local database?"
                 ),
                 detail=_store_detail(investigation),
+                default_approved=False,
             )
         else:
             approval = ApprovalResult.granted("approve_store_document", auto=True)

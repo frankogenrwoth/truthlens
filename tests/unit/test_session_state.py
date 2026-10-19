@@ -14,6 +14,7 @@ from langgraph.types import Command
 
 from src.adapters.langchain_text_adapter import LangChainTextAdapter
 from src.application.agent import ModelTurn
+from src.domain.interaction import Answer
 from src.domain.models import ClaimAnalysis, RetrievalMode
 from src.infrastructure.checkpointer import build_checkpointer
 from src.infrastructure.investigation_store import SqliteInvestigationStore
@@ -74,6 +75,13 @@ class _Operator(ConsoleUserInteraction):
         return next(self.answers)
 
 
+class _Approved(NonInteractiveUserInteraction):
+    """Explicit typed approval for persistence fixtures, rather than a default."""
+
+    def ask(self, question: Any) -> Answer:
+        return Answer(question.id, "yes", True)
+
+
 class _NoRetrieval:
     def search(self, *args: Any, **kwargs: Any) -> Any:
         raise AssertionError("These session fixtures never request retrieval")
@@ -114,7 +122,7 @@ class EntityAndReducerStateTest(unittest.TestCase):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
                 store = SqliteInvestigationStore(Path(directory) / "isolated.db")
                 try:
-                    state = _graph(store=store).invoke({**_initial(), "mode": mode})
+                    state = _graph(store=store, interaction=_Approved()).invoke({**_initial(), "mode": mode})
                     self.assertEqual([c.entities for c in state["sub_claims"]], expected)
                     self.assertEqual([v.sub_claim.entities for v in state["claim_verdicts"]], expected)
                     investigation = state["investigation"]
@@ -192,8 +200,10 @@ class SessionLifecycleTest(unittest.TestCase):
         self.assertEqual(dict(saver.storage), {})
 
     def test_storage_failure_is_terminal_and_releases_checkpoints(self) -> None:
-        saver = build_checkpointer()
-        result = _adapter(saver=saver, store=_Store(fail=True)).run(TEXT)
+        saver, store = build_checkpointer(), _Store(fail=True)
+        with patch.object(store, "save", wraps=store.save) as attempted:
+            result = _adapter(saver=saver, store=store, interaction=_Approved()).run(TEXT)
+        attempted.assert_called_once()
         self.assertIsNotNone(result.verdict)
         self.assertEqual(dict(saver.storage), {})
 

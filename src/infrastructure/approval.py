@@ -11,11 +11,9 @@ this mode" at wiring time. Approval answers "does this person consent to
 this specific write" at run time. A tool can be permitted by mode and
 still require consent, and vice versa.
 
-Unattended runs are not blocked: when nobody can be asked the gate
-records `auto=True` and falls back to `default_approved`, so an API
-request is not stuck on a prompt no one will ever answer. That trade-off
-is the reason the result carries the flag — callers record it in the run
-trace so a later reader can tell an approved write from an assumed one.
+Unattended runs can finish without writing: automatic answers are recorded
+but cannot establish human consent. A protected action requires an explicit
+positive answer to its own question.
 """
 
 from __future__ import annotations
@@ -69,7 +67,7 @@ def require_approval(
     tool: str,
     prompt: str,
     detail: str = "",
-    default_approved: bool = True,
+    default_approved: bool = False,
     max_attempts: int = 3,
 ) -> ApprovalResult:
     """Ask permission to run the side-effecting `tool`.
@@ -80,10 +78,9 @@ def require_approval(
     Never raises. Consent that cannot be established is refused rather than
     assumed: a prompt whose retries run out, one the operator abandons
     (stdin EOF), and one that fails outright all resolve to "not approved",
-    so a crash or a typo cannot approve a write. `default_approved` applies
-    only to the non-interactive path, where nobody was there to ask — that
-    path is reported with `auto=True` so an assumed write stays visible in
-    the trace.
+    so a crash or a typo cannot approve a write. Automatic answers and
+    answers belonging to a different question are refused. The default is
+    false so a blank console response also refuses the action.
     """
     question = approval_question(
         f"approve_{tool}",
@@ -103,7 +100,9 @@ def require_approval(
     except Exception:  # noqa: BLE001 — consent cannot be established, so refuse
         return ApprovalResult.denied(question.id)
 
-    approved = answer.value is True
+    if not isinstance(answer, Answer):
+        return ApprovalResult.denied(question.id)
+    approved = answer.question_id == question.id and answer.value is True and not answer.auto
     if approved:
         return ApprovalResult.granted(
             question.id,
