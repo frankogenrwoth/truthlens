@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class CreateInvestigationRequest(BaseModel):
@@ -24,6 +24,13 @@ class CreateInvestigationRequest(BaseModel):
             "or corpus-only (corpus only)"
         ),
     )
+
+    @field_validator("claim")
+    @classmethod
+    def claim_has_content(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("claim must contain at least one non-whitespace character")
+        return value
 
 
 class SourceRefResponse(BaseModel):
