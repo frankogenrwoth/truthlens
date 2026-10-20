@@ -594,7 +594,10 @@ def grounding(observations: Observations, allowed: list[str], required: list[str
                                         for ref, fixture in fixtures.items())):
         raise MissingObservation("pinned fixture identity", Status.HARNESS_ERROR)
     try:
-        inventory_matches = _equal(inventory, _fixture_items(fixtures))
+        # Object-key sorting during JSON publication can change fixture traversal
+        # order. Hash every complete row: order is immaterial, but duplicates,
+        # fixture/source identities, raw metadata and content must still match.
+        inventory_matches = Counter(map(digest, inventory)) == Counter(map(digest, _fixture_items(fixtures)))
     except (KeyError, TypeError, AttributeError) as error:
         raise MissingObservation("pinned fixture items", Status.HARNESS_ERROR) from error
     if not inventory_matches:

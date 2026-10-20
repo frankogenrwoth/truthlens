@@ -3367,6 +3367,68 @@ class Week7ProvenanceScoringTests(unittest.TestCase):
             {'allowed_fixture_refs': ['UNIT-SOURCE'], 'required_fixture_refs': ['UNIT-SOURCE']})
         self.assertEqual(self.s.Status.HARNESS_ERROR, self.s.score_assertion(a, obs).status)
 
+    def inventory_capture(self):
+        record, fixtures = self.capture()
+        other = copy.deepcopy(fixtures['UNIT-SOURCE'])
+        other['corpus_hit']['text'] = 'A second pinned excerpt.'
+        fixtures['UNIT-OTHER'] = other
+        obs = self.s.normalize(record, fixtures)
+        a = self.source.assertion('fixture_grounding', 'rule',
+            {'allowed_fixture_refs': ['UNIT-SOURCE'], 'required_fixture_refs': ['UNIT-SOURCE']})
+        return obs, a
+
+    def test_fixture_inventory_accepts_different_orders_without_mutation(self):
+        obs, a = self.inventory_capture()
+        obs.values['provenance']['fixture_items'].reverse()
+        before = copy.deepcopy(obs)
+        self.assertEqual(self.s.Status.PASS, self.s.score_assertion(a, obs).status)
+        self.assertEqual(before, obs)
+
+    def test_fixture_inventory_survives_sorted_json_round_trip(self):
+        obs, a = self.inventory_capture()
+        restored = self.s.observations_from_dict(json.loads(self.s.dumps(obs)))
+        self.assertEqual(obs.output_sha256, restored.output_sha256)
+        self.assertEqual(self.s.Status.PASS, self.s.score_assertion(a, restored).status)
+
+    def test_fixture_inventory_preserves_duplicate_multiplicity(self):
+        obs, a = self.inventory_capture()
+        fixture = obs.values['provenance']['pinned_fixtures']['UNIT-SOURCE']
+        fixture['responses'] = [copy.deepcopy(fixture['corpus_hit'])]
+        obs.source_hashes['UNIT-SOURCE'] = self.s.digest(fixture)
+        rows = obs.values['provenance']['fixture_items']
+        rows.append(copy.deepcopy(rows[0]))
+        rows.reverse()
+        self.assertEqual(self.s.Status.PASS, self.s.score_assertion(a, obs).status)
+        rows.pop()
+        self.assertEqual(self.s.Status.HARNESS_ERROR, self.s.score_assertion(a, obs).status)
+
+    def test_fixture_inventory_rejects_missing_rows(self):
+        obs, a = self.inventory_capture()
+        obs.values['provenance']['fixture_items'].pop()
+        self.assertEqual(self.s.Status.HARNESS_ERROR, self.s.score_assertion(a, obs).status)
+
+    def test_fixture_inventory_rejects_extra_and_duplicate_rows(self):
+        for duplicate in (False, True):
+            obs, a = self.inventory_capture()
+            extra = copy.deepcopy(obs.values['provenance']['fixture_items'][0])
+            if not duplicate:
+                extra['fixture'] = 'UNIT-UNPINNED'
+            obs.values['provenance']['fixture_items'].append(extra)
+            self.assertEqual(self.s.Status.HARNESS_ERROR, self.s.score_assertion(a, obs).status)
+
+    def test_fixture_inventory_rejects_changed_hashes_content_and_source_identity(self):
+        for field in ('hash', 'fixture', 'source', 'url', 'text', 'raw_item'):
+            with self.subTest(field=field):
+                obs, a = self.inventory_capture()
+                row = obs.values['provenance']['fixture_items'][0]
+                if field == 'hash':
+                    obs.source_hashes['UNIT-SOURCE'] = '0' * 64
+                elif field == 'raw_item':
+                    row['raw_item']['metadata'] = {'chunk_id': 'substituted'}
+                else:
+                    row[field] = 'altered'
+                self.assertEqual(self.s.Status.HARNESS_ERROR, self.s.score_assertion(a, obs).status)
+
     def test_raw_chunk_metadata_cannot_be_substituted_before_rendering(self):
         record, fixtures = self.capture()
         fixtures['UNIT-SOURCE']['corpus_hit']['metadata'] = {'document_id': 'unit-doc', 'chunk_id': 'unit-chunk'}
