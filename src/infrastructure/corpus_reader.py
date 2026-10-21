@@ -45,6 +45,19 @@ class CorpusDirReader:
     def __init__(self, register_csv: Path | None = None) -> None:
         self._register = self._load_register(register_csv) if register_csv else {}
 
+    def register_sources(self) -> list[dict[str, str]]:
+        """Return the source register's rows, in register order.
+
+        The register is the provenance record for the controlled corpus:
+        which document, from which organisation, published when, and what
+        it is trusted for. Each row carries the same metadata keys the
+        reader attaches to a document it discovers.
+
+        Returns an empty list when the reader was built without a
+        register.
+        """
+        return [dict(row) for row in self._register.values()]
+
     def discover(self, corpus_dir: Path) -> list[CorpusDocument]:
         """Return every markdown source with its text, sorted by path.
 
