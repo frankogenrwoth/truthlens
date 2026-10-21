@@ -14,6 +14,7 @@ reach TruthLens' evidence and verdicts.
 
 from __future__ import annotations
 
+from src.adapters.mcp.client import ServerIdentity, TruthLensMcpClient
 from src.adapters.mcp.schemas import (
     MCP_MAX_INPUT_CHARS,
     MCP_MAX_LIST_LIMIT,
@@ -35,7 +36,12 @@ from src.adapters.mcp.server import (
     SERVER_VERSION,
     build_mcp_server,
 )
-from src.adapters.mcp.tools import DEFAULT_ALLOWED_MODES, McpToolError, McpToolset
+from src.adapters.mcp.tools import (
+    DEFAULT_ALLOWED_MODES,
+    McpToolError,
+    McpToolset,
+    parse_allowed_modes,
+)
 
 __all__ = [
     "DEFAULT_ALLOWED_MODES",
@@ -54,8 +60,11 @@ __all__ = [
     "InvestigationSummary",
     "McpToolError",
     "McpToolset",
+    "ServerIdentity",
     "SourceSummary",
+    "TruthLensMcpClient",
     "VerificationResult",
     "VerdictSummary",
     "build_mcp_server",
+    "parse_allowed_modes",
 ]
