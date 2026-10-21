@@ -29,8 +29,10 @@ from src.adapters.mcp.schemas import (
     VerificationResult,
     VerdictSummary,
 )
+from src.adapters.mcp.tools import DEFAULT_ALLOWED_MODES, McpToolError, McpToolset
 
 __all__ = [
+    "DEFAULT_ALLOWED_MODES",
     "MCP_MAX_INPUT_CHARS",
     "MCP_MAX_LIST_LIMIT",
     "MCP_MAX_TOP_K",
@@ -41,6 +43,8 @@ __all__ = [
     "EvidenceItem",
     "InvestigationListResult",
     "InvestigationSummary",
+    "McpToolError",
+    "McpToolset",
     "SourceSummary",
     "VerificationResult",
     "VerdictSummary",
