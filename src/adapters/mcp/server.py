@@ -295,15 +295,25 @@ async def _call(timeout: float, function: Callable[..., T], **kwargs: object) ->
 
     The agent loop is synchronous, so calling it directly would block the
     server's event loop for the length of a whole investigation. The
-    thread is marked cancellable: when the deadline passes the client is
-    told the call timed out straight away, and the abandoned run finishes
-    in the background with its result discarded.
+    thread is abandoned on cancellation: when the deadline passes the
+    client is told the call timed out straight away, and the abandoned
+    run finishes in the background with its result discarded.
+
+    Because the surface is read-only, nothing the abandoned run could
+    have written survives it.
     """
-    with anyio.fail_after(timeout):
-        return await anyio.to_thread.run_sync(
-            lambda: function(**kwargs),
-            cancellable=True,
-        )
+    try:
+        with anyio.fail_after(timeout):
+            return await anyio.to_thread.run_sync(
+                lambda: function(**kwargs),
+                abandon_on_cancel=True,
+            )
+    except TimeoutError as exc:
+        # anyio's timeout carries no message of its own, and the message
+        # is the client's only feedback.
+        raise TimeoutError(
+            f"the call exceeded the {timeout:g}s limit and was abandoned"
+        ) from exc
 
 
 def _reaches_the_open_web(toolset: McpToolset) -> bool:
