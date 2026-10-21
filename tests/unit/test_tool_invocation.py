@@ -317,21 +317,17 @@ class UnexpectedResponseTest(unittest.TestCase):
         }).search(CLAIM)
         self.assertEqual(response.results[0].title, "https://example.org/a")
 
-    # --- confirmed gaps: the mapper does not guard these three shapes ---
+    def test_non_numeric_score_is_skipped(self) -> None:
+        result = _tavily_returning({
+            "results": [{"url": "https://example.org/a", "score": "high"}]
+        }).search(CLAIM)
+        self.assertEqual(result.results, [])
 
-    def test_GAP_non_numeric_score_raises(self) -> None:
-        with self.assertRaises(ValueError):
-            _tavily_returning({
-                "results": [{"url": "https://example.org/a", "score": "high"}]
-            }).search(CLAIM)
+    def test_non_dict_result_entry_is_skipped(self) -> None:
+        self.assertEqual(_tavily_returning({"results": ["just-a-string"]}).search(CLAIM).results, [])
 
-    def test_GAP_non_dict_result_entry_raises(self) -> None:
-        with self.assertRaises(AttributeError):
-            _tavily_returning({"results": ["just-a-string"]}).search(CLAIM)
-
-    def test_GAP_non_numeric_response_time_raises(self) -> None:
-        with self.assertRaises(ValueError):
-            _tavily_returning({"response_time": "fast"}).search(CLAIM)
+    def test_non_numeric_response_time_is_omitted(self) -> None:
+        self.assertIsNone(_tavily_returning({"response_time": "fast"}).search(CLAIM).response_time)
 
 
 # --- category 6 cross-check: the worked claim end to end ------------------

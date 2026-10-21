@@ -117,6 +117,8 @@ class InvestigationState(TypedDict, total=False):
 
     claim: str
     mode: RetrievalMode
+    # Optional legacy/caller-supplied analysis. The multi-claim pipeline
+    # populates sub_claims and claim_verdicts instead; no extra model call.
     analysis: ClaimAnalysis | None
     evidence: EvidenceDocumentList
     verdict: Verdict | None
@@ -330,7 +332,9 @@ def build_analyze_claim_node(
         sub_claim = _fanout_sub_claim(state)
         context = _execution_context(state)
         permissions = context.permissions
-        specs = build_tool_specs(permissions, allowed=list(allowed_tools or []) or None)
+        specs = build_tool_specs(
+            permissions, allowed=list(allowed_tools) if allowed_tools is not None else None
+        )
         if not budget.critic_enabled:
             specs = [spec for spec in specs if spec.name != TOOL_CRITIC]
         handlers = build_tool_handlers(
@@ -601,9 +605,9 @@ def build_combine_verdicts_node(
         return {
             "verdict": verdict,
             "evidence": evidence,
-            # Cleared so the aggregate, not the reduced channel, is the one
-            # place the per-claim verdicts live. With `operator.add` this
-            # adds nothing; without the reducer it would matter.
+            # Empty delta: retain the collected results without appending
+            # the formatted copies again. operator.add does not clear this
+            # channel; the aggregate holds the reader-facing explanations.
             "claim_verdicts": [],
             "investigation": _build_investigation(
                 state, verdict, attached, evidence, steps_taken=steps
@@ -701,6 +705,7 @@ def build_store_document_node(
                     "to the local database?"
                 ),
                 detail=_store_detail(investigation),
+                default_approved=False,
             )
         else:
             approval = ApprovalResult.granted("approve_store_document", auto=True)
@@ -807,14 +812,20 @@ def _fanout_sub_claim(state: dict[str, Any]) -> SubClaim:
 
     Read from the `fanout_*` keys the graph injected. Falls back to the
     run-level `claim` so the node is still callable directly in a test
-    with a plain dict state.
+    with a plain dict state. Recover entity metadata from the original
+    shared sub-claims by ID; the four fan-out keys are not a complete claim.
     """
     text = state.get(FANOUT_CLAIM_TEXT) or state.get("claim") or ""
+    claim_id = str(state.get(FANOUT_CLAIM_ID) or "c1")
+    original = next(
+        (claim for claim in state.get("sub_claims") or [] if claim.claim_id == claim_id),
+        None,
+    )
     return SubClaim(
-        claim_id=str(state.get(FANOUT_CLAIM_ID) or "c1"),
+        claim_id=claim_id,
         text=str(text),
         source_span=state.get(FANOUT_CLAIM_SPAN),
-        entities=[],
+        entities=list(original.entities) if original is not None else [],
         search_hints=list(state.get(FANOUT_CLAIM_HINTS) or []),
     )
 
@@ -921,7 +932,9 @@ def _build_claim_verdict(
         for item in evidence
     ]
     model = _parse_agent_verdict(verdict_text, prompts)
-    if model is None:
+    # A readable model answer is not evidence. Empty retrieval cannot establish
+    # a definitive category or positive confidence, even if the model insists.
+    if model is None or not evidence:
         return ClaimVerdict(
             sub_claim=sub_claim,
             verdict=Verdict(
@@ -996,6 +1009,8 @@ def _document_summary(
     always reports what it concluded.
     """
     lead = _summary_sentence(llm, prompts, state, claim_verdicts)
+    if not any(item.evidence for item in claim_verdicts):
+        lead = ""  # Model prose cannot assert support that retrieval did not establish.
     return compose_document_summary(None, claim_verdicts, lead=lead)
 
 
@@ -1090,16 +1105,21 @@ def _evidence_from_payload(name: str, payload: str) -> list[EvidenceDocument]:
     for hit in hits:
         if not isinstance(hit, dict):
             continue
+        text = hit.get("text")
+        source = hit.get("source") if name == TOOL_QUERY_CORPUS else "web_search"
+        url = hit.get("url")
+        if not isinstance(text, str) or not text.strip():
+            continue
+        if not isinstance(source, str) or not source.strip():
+            continue
+        if name == TOOL_QUERY_WEB and (not isinstance(url, str) or not url.strip()):
+            continue
         documents.append(
             EvidenceDocument(
                 title=str(hit.get("title") or ""),
-                source=(
-                    str(hit.get("source") or "")
-                    if name == TOOL_QUERY_CORPUS
-                    else "web_search"
-                ),
-                url=hit.get("url"),
-                text=str(hit.get("text") or ""),
+                source=source,
+                url=url,
+                text=text,
                 score=float(hit.get("score") or 0.0),
                 metadata={"source_type": name},
             )

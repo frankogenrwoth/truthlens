@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import unittest
 from typing import Any
+from unittest.mock import Mock
 
 from src.application.agent import AgentMessage, ModelTurn, ToolCall
 from src.config import AgentBudget
@@ -23,7 +24,7 @@ from src.domain.models import (
     WebSearchResult,
 )
 from src.infrastructure.llm_client import MockLLMClient
-from src.infrastructure.pipeline.agent_tools import Critic
+from src.infrastructure.pipeline.agent_tools import Critic, CriticReport
 from src.infrastructure.pipeline.nodes import (
     FANOUT_CLAIM_ID,
     FANOUT_CLAIM_SPAN,
@@ -448,11 +449,11 @@ class ExtractClaimsNodeTest(unittest.TestCase):
 
 
 class AgentLoopTest(unittest.TestCase):
-    def test_a_plain_answer_becomes_the_claim_verdict(self) -> None:
+    def test_a_plain_answer_without_evidence_remains_unverified(self) -> None:
         claim_verdict = _run([ModelTurn(content=ANSWER)])
-        self.assertIs(claim_verdict.verdict.category, VerdictCategory.SUPPORTED)
-        self.assertEqual(claim_verdict.verdict.confidence, 0.9)
-        self.assertIn("sources agree", claim_verdict.assessment)
+        self.assertIs(claim_verdict.verdict.category, VerdictCategory.UNVERIFIED)
+        self.assertIsNone(claim_verdict.verdict.confidence)
+        self.assertIn("No relevant evidence", claim_verdict.assessment)
 
     def test_the_agent_works_on_the_fanned_out_claim_not_the_document(self) -> None:
         # The `Send` payload, not the run-level `claim`, is the unit of work.
@@ -519,7 +520,8 @@ class AgentLoopTest(unittest.TestCase):
         self.assertTrue(claim_verdict.verdict.citations[0].url.startswith("https://x/"))
 
     def test_a_fenced_json_answer_is_still_read(self) -> None:
-        claim_verdict = _run([ModelTurn(content=f"```json\n{ANSWER}\n```")])
+        claim_verdict = _run([ModelTurn(tool_calls=[_call("query_corpus")]),
+                             ModelTurn(content=f"```json\n{ANSWER}\n```")])
         self.assertIs(claim_verdict.verdict.category, VerdictCategory.SUPPORTED)
 
     def test_an_unknown_category_degrades_to_unverified(self) -> None:
@@ -530,6 +532,7 @@ class AgentLoopTest(unittest.TestCase):
 
     def test_an_out_of_range_confidence_is_clamped(self) -> None:
         claim_verdict = _run([
+            ModelTurn(tool_calls=[_call("query_corpus")]),
             ModelTurn(content='{"category": "supported", "confidence": 4.2}')
         ])
         self.assertEqual(claim_verdict.verdict.confidence, 1.0)
@@ -770,7 +773,8 @@ class ToolAccessTest(unittest.TestCase):
 
     def test_an_empty_allow_list_still_produces_a_verdict(self) -> None:
         claim_verdict = _run([ModelTurn(content=ANSWER)], allowed_tools=[])
-        self.assertIs(claim_verdict.verdict.category, VerdictCategory.SUPPORTED)
+        self.assertIs(claim_verdict.verdict.category, VerdictCategory.UNVERIFIED)
+        self.assertIsNone(claim_verdict.verdict.confidence)
 
     def test_a_failing_tool_does_not_end_the_run(self) -> None:
         class _Exploding:
@@ -784,7 +788,7 @@ class ToolAccessTest(unittest.TestCase):
         self.assertEqual(claim_verdict.evidence, [])
         failed = [c for c in claim_verdict.tool_calls if not c["ok"]]
         self.assertIn("unreachable", failed[0]["error"])
-        self.assertIs(claim_verdict.verdict.category, VerdictCategory.SUPPORTED)
+        self.assertIs(claim_verdict.verdict.category, VerdictCategory.UNVERIFIED)
 
     def test_a_failed_search_is_not_logged_as_a_successful_empty_one(self) -> None:
         # A timeout and a search that found nothing look identical unless
@@ -936,6 +940,111 @@ class ToolAccessTest(unittest.TestCase):
 # --- combine_verdicts ----------------------------------------------------
 
 
+class ToolAllowListRegressionTest(unittest.TestCase):
+    """Exercise offered tools and real dispatch together with offline providers."""
+
+    def _exercise(
+        self,
+        allowed: list[str] | None,
+        expected: list[str],
+        *,
+        mode: RetrievalMode = RetrievalMode.GROUNDED,
+        budget: AgentBudget | None = None,
+        repeat_requests: bool = False,
+    ) -> Any:
+        corpus, search = _StubCorpus(), _StubSearch()
+        critic = Mock(spec=Critic)
+        critic.review.return_value = CriticReport(sufficient=False, gaps=["Unit fixture"])
+        offered: list[list[str]] = []
+
+        class _Recording(_ConversationCheckingLLM):
+            def complete_with_tools(self, messages: Any, *, tools: Any, **kwargs: Any) -> ModelTurn:
+                offered.append([spec.name for spec in tools])
+                return super().complete_with_tools(messages, tools=tools, **kwargs)
+
+        names = ["query_corpus", "query_web", "critic", "unknown_tool"]
+        requested = ModelTurn(tool_calls=[_call(name, call_id=name) for name in names])
+        answer = ModelTurn(content=(
+            '{"category":"unverified","confidence":0,"assessment":"Unit authorization fixture."}'
+        ))
+        script = [requested, requested, answer] if repeat_requests else [requested, answer]
+        client = _Recording(model="mock", script=script)
+        original = None if allowed is None else list(allowed)
+        verdict = _run(
+            [], llm=client, allowed_tools=allowed, mode=mode,
+            budget=budget or AgentBudget(), corpus=corpus, search=search, critic=critic,
+        )
+
+        self.assertEqual(allowed, original, "The caller's allow-list must not be mutated")
+        self.assertEqual(offered, [expected] * len(script))
+        self.assertEqual(len(corpus.queries), int("query_corpus" in expected))
+        self.assertEqual(len(search.queries), int("query_web" in expected))
+        self.assertEqual(critic.review.call_count, int("critic" in expected))
+        self.assertEqual(verdict.iterations, 2)
+        for name in names:
+            entries = [call for call in verdict.tool_calls if call["name"] == name]
+            self.assertTrue(entries, name)
+            self.assertTrue(all(call["ok"] == (name in expected) for call in entries), name)
+            if name not in expected:
+                self.assertTrue(all("not available" in call["error"] for call in entries), name)
+        return verdict
+
+    def test_none_preserves_the_default_catalogue_and_execution(self) -> None:
+        verdict = self._exercise(None, ["query_corpus", "query_web", "critic"])
+        self.assertEqual(verdict.stop_reason, "final_answer")
+
+    def test_empty_list_offers_nothing_and_denies_all_providers_in_every_mode(self) -> None:
+        for mode in RetrievalMode:
+            with self.subTest(mode=mode):
+                verdict = self._exercise([], [], mode=mode)
+                self.assertEqual(verdict.stop_reason, "final_answer")
+                self.assertEqual(verdict.evidence, [])
+
+    def test_restricted_subsets_authorize_only_the_named_tools(self) -> None:
+        for allowed, expected in (
+            (["query_corpus"], ["query_corpus"]),
+            (["query_web"], ["query_web"]),
+            (["critic"], ["critic"]),
+            (["critic", "query_corpus"], ["query_corpus", "critic"]),
+        ):
+            with self.subTest(allowed=allowed):
+                self._exercise(allowed, expected)
+
+    def test_unknown_names_in_the_allow_list_do_not_authorize_unknown_tools(self) -> None:
+        for allowed, expected in (
+            (["unknown_tool"], []),
+            (["unknown_tool", "query_web"], ["query_web"]),
+        ):
+            with self.subTest(allowed=allowed):
+                self._exercise(allowed, expected)
+
+    def test_allow_lists_cannot_expand_retrieval_mode_permissions(self) -> None:
+        for mode, allowed, expected in (
+            (RetrievalMode.CORPUS_ONLY, None, ["query_corpus", "critic"]),
+            (RetrievalMode.UNGROUNDED, None, ["query_web", "critic"]),
+            (RetrievalMode.CORPUS_ONLY, ["query_web"], []),
+            (RetrievalMode.UNGROUNDED, ["query_corpus"], []),
+            (RetrievalMode.CORPUS_ONLY, ["query_web", "query_corpus"], ["query_corpus"]),
+            (RetrievalMode.UNGROUNDED, ["query_web", "query_corpus"], ["query_web"]),
+        ):
+            with self.subTest(mode=mode, allowed=allowed):
+                self._exercise(allowed, expected, mode=mode)
+
+    def test_disabled_critic_remains_denied_even_when_allow_list_names_it(self) -> None:
+        budget = AgentBudget(critic_enabled=False)
+        self._exercise(["critic"], [], budget=budget)
+        self._exercise(None, ["query_corpus", "query_web"], budget=budget)
+
+    def test_repeated_denied_requests_remain_bounded_by_the_iteration_limit(self) -> None:
+        verdict = self._exercise(
+            [], [], repeat_requests=True,
+            budget=AgentBudget(max_iterations=2, max_tool_calls=1),
+        )
+        self.assertEqual(verdict.stop_reason, "iteration_budget")
+        self.assertEqual(len(verdict.tool_calls), 8)
+        self.assertEqual(verdict.evidence, [])
+
+
 class _VerdictLLM:
     model = "combiner"
 
@@ -998,7 +1107,7 @@ class CombineVerdictsNodeTest(unittest.TestCase):
         self.assertIs(out["verdict"].category, VerdictCategory.MIXED)
 
     def test_the_summary_leads_with_the_model_sentence(self) -> None:
-        out = self._run([_verdict("c1", "a", VerdictCategory.SUPPORTED)])
+        out = self._run([_verdict("c1", "a", VerdictCategory.SUPPORTED, evidence_source="corpus/unit.md")])
         self.assertTrue(out["verdict"].explanation.startswith("The text is partly accurate."))
 
     def test_the_summary_lists_every_claim(self) -> None:
@@ -1049,9 +1158,9 @@ class CombineVerdictsNodeTest(unittest.TestCase):
         out = self._run([_verdict("c1", "a", VerdictCategory.SUPPORTED)])
         self.assertEqual(out["investigation"].steps_taken, 4)
 
-    def test_the_verdict_node_writes_no_per_claim_verdicts_back(self) -> None:
-        # The aggregate is the one place they live; the reduced channel
-        # would otherwise accumulate them again.
+    def test_the_verdict_node_returns_an_empty_delta_without_clearing(self) -> None:
+        # Existing reduced results remain; formatted aggregate copies must
+        # not be appended again and double-counted.
         out = self._run([_verdict("c1", "a", VerdictCategory.SUPPORTED)])
         self.assertEqual(out["claim_verdicts"], [])
 
