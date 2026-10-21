@@ -1,0 +1,47 @@
+"""MCP-style interface for TruthLens.
+
+This package adds an MCP server alongside the existing CLI and HTTP API.
+It does not replace them: `python -m src "..."` and `POST /api/v1/
+investigations` behave exactly as before, and they keep the write path.
+What the MCP server adds is a read-only surface another agent can use to
+reach TruthLens' evidence and verdicts.
+
+- `schemas` — the tool and resource contracts (the wire format);
+- `tools` — the capabilities themselves, mapped from the domain models;
+- `server` — the MCP server, its tools, resources and prompt;
+- `client` — a thin MCP client used by the demo script and the tests.
+"""
+
+from __future__ import annotations
+
+from src.adapters.mcp.schemas import (
+    MCP_MAX_INPUT_CHARS,
+    MCP_MAX_LIST_LIMIT,
+    MCP_MAX_TOP_K,
+    ClaimVerdictSummary,
+    CitationItem,
+    CorpusHit,
+    CorpusSearchResult,
+    EvidenceItem,
+    InvestigationListResult,
+    InvestigationSummary,
+    SourceSummary,
+    VerificationResult,
+    VerdictSummary,
+)
+
+__all__ = [
+    "MCP_MAX_INPUT_CHARS",
+    "MCP_MAX_LIST_LIMIT",
+    "MCP_MAX_TOP_K",
+    "ClaimVerdictSummary",
+    "CitationItem",
+    "CorpusHit",
+    "CorpusSearchResult",
+    "EvidenceItem",
+    "InvestigationListResult",
+    "InvestigationSummary",
+    "SourceSummary",
+    "VerificationResult",
+    "VerdictSummary",
+]
