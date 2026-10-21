@@ -19,9 +19,10 @@ does not parse against the question's kind is never surfaced to the
 workflow. It is fed back to the user with the parser's own error message
 until `Question.max_attempts` is exhausted.
 
-Asking the console is not the same as consenting. Question defaults are
-fail-*open* so unattended runs are not blocked by a permission gate, which
-means applying one after a failed answer would let a typo approve a write.
+Asking the console is not the same as consenting. General questions may
+carry defaults; protected-action gates use a refusal default and reject
+automatic answers. Applying a default after a failed answer must never
+let a typo approve a write.
 So a prompt the operator never actually answered — retries exhausted, or
 stdin at EOF — resolves to a refusal, never to the default. Only
 `NonInteractiveUserInteraction`, which cannot prompt at all, applies a
@@ -56,8 +57,8 @@ class NonInteractiveUserInteraction:
 
     This is the safe default for unattended runs: no prompt is emitted and
     no checkpoint round-trip happens, so the pipeline executes straight
-    through. Approval questions default to approved, so unattended runs are
-    not silently blocked by a permission gate.
+    through. Protected-action gates reject these automatic answers, so an
+    unattended investigation can complete without silently approving a write.
     """
 
     def ask(self, question: Question) -> Answer:

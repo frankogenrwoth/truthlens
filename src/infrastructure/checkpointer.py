@@ -8,9 +8,11 @@ tightens its default.
 
 `InvestigationState` carries domain objects rather than plain JSON
 (`ClaimAnalysis`, `Verdict`, `EvidenceDocument`, the enums), so those are
-what needs allowlisting. In-memory checkpoints are scoped to a single run
-and never touch disk; a durable checkpointer can be substituted here when
-paused runs must outlive the process.
+what needs allowlisting. Threads isolate runs, but the saver retains their
+data until delete_thread is called or the saver is released. The adapter
+deletes completed threads and retains stopped drivers for explicit cancellation
+or resumption. These checkpoints never touch disk; a durable checkpointer is
+needed when paused runs must outlive the process.
 """
 
 from __future__ import annotations
