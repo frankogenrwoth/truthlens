@@ -14,6 +14,9 @@ from __future__ import annotations
 from dependency_injector import containers, providers
 
 from src.adapters.langchain_text_adapter import LangChainTextAdapter
+from src.adapters.mcp.schemas import SourceSummary
+from src.adapters.mcp.server import SERVER_VERSION, build_mcp_server
+from src.adapters.mcp.tools import McpToolset, parse_allowed_modes
 from src.application.usecases.analyze_claim_usecase import AnalyzeClaimUseCase
 from src.application.usecases.index_corpus_usecase import IndexCorpusUseCase
 from src.config import ROOT_DIR, AgentBudget, Settings
@@ -37,6 +40,37 @@ from src.infrastructure.search_client import MockSearchClient, TavilySearchClien
 from src.infrastructure.tool_gateway import ToolGateway
 from src.infrastructure.user_interaction import NonInteractiveUserInteraction
 from src.infrastructure.vector_corpus import EmbeddingCorpusRetriever
+
+
+def _store_for_reading(
+    expose: bool,
+    investigation_store: SqliteInvestigationStore,
+) -> SqliteInvestigationStore | None:
+    """The store the MCP surface may read from, or nothing at all.
+
+    The MCP surface never writes, so the store it is given is used only
+    to answer `get_investigation` and `list_investigations`. An operator
+    who does not want stored cases visible over MCP switches them off.
+    """
+    return investigation_store if expose else None
+
+
+def _source_register(reader: CorpusDirReader) -> list[SourceSummary]:
+    """The corpus source register as MCP resource records."""
+    return [
+        SourceSummary(
+            source_id=row.get("source_id", ""),
+            title=row.get("title", ""),
+            source_org=row.get("source_org", ""),
+            source_url=row.get("source_url", ""),
+            published=row.get("published", ""),
+            document_type=row.get("document_type", ""),
+            credibility_tier=row.get("credibility_tier", ""),
+            corpus_area=row.get("corpus_area", ""),
+            rag_role=row.get("rag_role", ""),
+        )
+        for row in reader.register_sources()
+    ]
 
 
 class Container(containers.DeclarativeContainer):
@@ -152,6 +186,57 @@ class Container(containers.DeclarativeContainer):
         budget=agent_budget,
         critic=critic,
         allowed_tools=settings.provided.allowed_tools,
+    )
+
+    # --- MCP-style interface (read-only) ---
+    #
+    # The MCP server gets its *own* workflow, wired without the store.
+    # That is what makes the surface read-only: the pipeline only grows a
+    # `save_verdict` node when it is handed a store, so with `store=None`
+    # the graph the MCP server runs has no write path in it at all. The
+    # CLI and HTTP workflows keep their store and their write path.
+    mcp_workflow = providers.Singleton(
+        LangChainTextAdapter,
+        llm=llm,
+        prompts=prompt_loader,
+        tools=tool_gateway,
+        interaction=user_interaction,
+        store=None,
+        approval_enabled=False,
+        budget=agent_budget,
+        critic=critic,
+        allowed_tools=settings.provided.allowed_tools,
+        historical_memory_enabled=False,
+    )
+
+    # The store is handed to the MCP surface for *reading* only. Setting
+    # `MCP_EXPOSE_STORED_INVESTIGATIONS=false` withdraws even that.
+    mcp_store = providers.Factory(
+        _store_for_reading,
+        settings.provided.mcp_expose_stored_investigations,
+        store,
+    )
+
+    mcp_toolset = providers.Singleton(
+        McpToolset,
+        workflow=mcp_workflow,
+        corpus=corpus,
+        store=mcp_store,
+        allowed_modes=providers.Factory(
+            parse_allowed_modes,
+            settings.provided.mcp_allowed_modes,
+        ),
+        max_input_chars=settings.provided.max_input_chars,
+        max_top_k=settings.provided.mcp_max_top_k,
+        max_list_limit=settings.provided.mcp_max_list_limit,
+        source_register=providers.Factory(_source_register, corpus_reader),
+    )
+
+    mcp_server = providers.Singleton(
+        build_mcp_server,
+        toolset=mcp_toolset,
+        server_version=SERVER_VERSION,
+        call_timeout_seconds=settings.provided.mcp_call_timeout_seconds,
     )
 
     # --- Use cases ---
