@@ -43,8 +43,9 @@ class EmbeddingCorpusRetriever:
     def search(self, query: str, top_k: int = 5) -> list[dict[str, Any]]:
         """Return the `top_k` most similar chunks to `query`.
 
-        Each result is a dict with `title`, `source`, `url`, `text`, and
-        `score` (cosine similarity in [0, 1]) so pipeline nodes consume the
+        Each result is a dict with `title`, `source`, `url`, `chunk_index`,
+        `heading_path`, `text`, `score`, and `metadata`.
+        (cosine similarity in [0, 1]) so pipeline nodes consume the
         same shape as the previous keyword retriever. Returns `[]` when the
         store is missing, empty, or indexed under a different configuration —
         never raises at query time.
@@ -89,6 +90,8 @@ class EmbeddingCorpusRetriever:
                             or chunk["source"]
                         ),
                         "url": metadata.get("source_url"),
+                        "chunk_index": chunk["chunk_index"],
+                        "heading_path": chunk.get("heading_path") or "",
                         "text": chunk["text"],
                         "score": score,
                         "metadata": metadata,
