@@ -7,6 +7,7 @@ decides which implementation to inject.
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol, TypeVar, runtime_checkable
 
@@ -14,6 +15,7 @@ from src.application.agent import AgentMessage, ModelTurn, ToolSpec
 from src.domain.interaction import Answer, Question
 from src.domain.models import (
     CorpusDocument,
+    HistoricalCaseMatch,
     Investigation,
     RetrievalMode,
     WebSearchResponse,
@@ -198,15 +200,44 @@ class UserInteractionPort(Protocol):
 class InvestigationStore(Protocol):
     """Port for persisting completed investigations (the side-effect tool).
 
-    `save` is a write: unlike every other port in this module it changes
-    external state, so callers gate it behind human approval.
+    `save` changes external state, so callers gate it behind storage approval.
+    Memory reuse is a separate, explicit operator decision; storage approval
+    never grants it.
     """
 
-    def save(self, investigation: Investigation) -> str: ...
+    def save(self, investigation: Investigation) -> str:
+        """Persist a case; previously deleted investigation IDs are rejected."""
+        ...
 
     def get(self, record_id: str) -> Investigation | None: ...
 
     def list(self, *, limit: int = 50) -> list[Investigation]: ...
+
+    def list_memory_candidates(self, *, now: datetime | None = None) -> list[Investigation]:
+        """Return at most five consented, unexpired cases for contextual reuse."""
+        ...
+
+    def search_memory_cases(
+        self, claim_text: str, *, now: datetime | None = None
+    ) -> list[HistoricalCaseMatch]:
+        """Rank all eligible claims; return at most five contextual leads.
+
+        Order by distinct keyword overlap, newest UTC creation time, then ID.
+        Historical matches never establish the truth of the submitted claim.
+        """
+        ...
+
+    def delete(self, record_id: str) -> bool:
+        """Delete and protect this case's ID; false when the record is absent."""
+        ...
+
+    def cleanup_expired(self, *, now: datetime | None = None) -> int:
+        """Explicitly delete provably expired cases; retain ambiguous timestamps."""
+        ...
+
+    def set_memory_reuse_permission(self, record_id: str, *, allowed: bool) -> bool:
+        """Grant/revoke case reuse without changing its payload; false if absent."""
+        ...
 
 
 @runtime_checkable

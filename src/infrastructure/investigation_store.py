@@ -24,15 +24,17 @@ import json
 import sqlite3
 from contextlib import AbstractContextManager
 from dataclasses import asdict, is_dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from src.domain.memory_matching import matched_terms, meaningful_terms
 from src.domain.models import (
     Claim,
     ClaimAnalysis,
     ClaimVerdict,
     EvidenceDocument,
+    HistoricalCaseMatch,
     Investigation,
     InvestigationStatus,
     RetrievalMode,
@@ -42,6 +44,7 @@ from src.domain.models import (
     Verdict,
     VerdictCategory,
 )
+from src.domain.policies import is_creation_timestamp_provably_expired
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS investigations (
@@ -58,10 +61,29 @@ CREATE TABLE IF NOT EXISTS investigations (
     sub_claims_json TEXT NOT NULL DEFAULT '[]',
     claim_verdicts_json TEXT NOT NULL DEFAULT '[]',
     text_json TEXT,
-    stored_at TEXT NOT NULL
+    stored_at TEXT NOT NULL,
+    memory_reuse_allowed INTEGER NOT NULL DEFAULT 0
+        CHECK (memory_reuse_allowed IN (0, 1))
 );
 CREATE INDEX IF NOT EXISTS idx_investigations_created
     ON investigations(created_at);
+CREATE TABLE IF NOT EXISTS investigation_tombstones (
+    record_id TEXT PRIMARY KEY NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS protect_deleted_investigation_id
+    BEFORE INSERT ON investigations
+    WHEN EXISTS (
+        SELECT 1 FROM investigation_tombstones WHERE record_id = NEW.record_id
+    )
+    BEGIN
+        SELECT RAISE(ABORT, 'Investigation ID is protected after deletion');
+    END;
+CREATE TRIGGER IF NOT EXISTS remember_deleted_investigation_id
+    AFTER DELETE ON investigations
+    BEGIN
+        INSERT OR IGNORE INTO investigation_tombstones (record_id)
+            VALUES (OLD.record_id);
+    END;
 """
 
 #: Columns added after the table was first shipped. `CREATE TABLE IF NOT
@@ -72,11 +94,15 @@ _ADDED_COLUMNS: tuple[tuple[str, str], ...] = (
     ("sub_claims_json", "TEXT NOT NULL DEFAULT '[]'"),
     ("claim_verdicts_json", "TEXT NOT NULL DEFAULT '[]'"),
     ("text_json", "TEXT"),
+    (
+        "memory_reuse_allowed",
+        "INTEGER NOT NULL DEFAULT 0 CHECK (memory_reuse_allowed IN (0, 1))",
+    ),
 )
 
 
 def _now() -> str:
-    return datetime.now().isoformat(timespec="seconds")
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def _dumps(value: Any) -> str:
@@ -258,7 +284,17 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
     _COLUMNS = (
         "record_id, claim_text, mode, status, steps_taken, created_at, "
         "completed_at, analysis_json, verdict_json, evidence_json, "
-        "sub_claims_json, claim_verdicts_json, text_json"
+        "sub_claims_json, claim_verdicts_json, text_json, memory_reuse_allowed"
+    )
+
+    # Shared raw-row eligibility gate for both recent candidates and ranking.
+    _MEMORY_ELIGIBILITY = (
+        "memory_reuse_allowed = 1 "
+        "AND typeof(memory_reuse_allowed) = 'integer' "
+        "AND typeof(record_id) = 'text' AND length(trim(record_id)) > 0 "
+        "AND NOT EXISTS (SELECT 1 FROM investigation_tombstones "
+        "WHERE investigation_tombstones.record_id = investigations.record_id) "
+        "AND memory_candidate_created_utc(created_at) IS NOT NULL "
     )
 
     def __init__(self, db_path: str | Path) -> None:
@@ -279,10 +315,14 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
             return
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(self.db_path)
-        conn.row_factory = sqlite3.Row
-        conn.executescript(_SCHEMA)
-        self._migrate(conn)
-        conn.commit()
+        try:
+            conn.row_factory = sqlite3.Row
+            conn.executescript(_SCHEMA)
+            self._migrate(conn)
+            conn.commit()
+        except Exception:
+            conn.close()
+            raise
         self._conn = conn
 
     @staticmethod
@@ -306,9 +346,12 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
     def close(self) -> None:
         """Commit and close the connection. Idempotent."""
         if self._conn is not None:
-            self._conn.commit()
-            self._conn.close()
+            conn = self._conn
             self._conn = None
+            try:
+                conn.commit()
+            finally:
+                conn.close()
 
     @property
     def _raw(self) -> sqlite3.Connection:
@@ -323,21 +366,28 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
 
         The record id is the investigation's own id, so re-saving an
         updated run replaces the earlier snapshot instead of appending a
-        duplicate.
+        duplicate. Inserts retain the supplied `created_at`; upserts preserve
+        the original persisted timestamp as the retention anchor.
+
+        Inserts persist the supplied consent flag (false by default). Upserts
+        preserve stored consent, even when this object has a stale flag;
+        only `set_memory_reuse_permission` changes an existing case's consent.
+        Previously deleted IDs raise `sqlite3.IntegrityError`, enforced by
+        SQLite even for stale objects or saves through another connection.
         """
         try:
             self._raw.execute(
                 "INSERT INTO investigations "
                 "(record_id, claim_text, mode, status, steps_taken, created_at, "
                 " completed_at, analysis_json, verdict_json, evidence_json, "
-                " sub_claims_json, claim_verdicts_json, text_json, stored_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                " sub_claims_json, claim_verdicts_json, text_json, stored_at, "
+                " memory_reuse_allowed) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(record_id) DO UPDATE SET "
                 "  claim_text = excluded.claim_text, "
                 "  mode = excluded.mode, "
                 "  status = excluded.status, "
                 "  steps_taken = excluded.steps_taken, "
-                "  created_at = excluded.created_at, "
                 "  completed_at = excluded.completed_at, "
                 "  analysis_json = excluded.analysis_json, "
                 "  verdict_json = excluded.verdict_json, "
@@ -365,6 +415,7 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
                     if investigation.text_evidence
                     else None,
                     _now(),
+                    int(investigation.memory_reuse_allowed),
                 ),
             )
             self._raw.commit()
@@ -372,6 +423,71 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
             self._raw.rollback()
             raise
         return investigation.id
+
+    def delete(self, record_id: str) -> bool:
+        """Delete and permanently protect one ID in the same transaction."""
+        conn = self._raw
+        try:
+            cursor = conn.execute(
+                "DELETE FROM investigations WHERE record_id = ?", (record_id,)
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        return cursor.rowcount > 0
+
+    def cleanup_expired(self, *, now: datetime | None = None) -> int:
+        """Delete provably expired cases atomically; return the deletion count.
+
+        Requires explicit invocation; no scheduler or automatic cleanup runs.
+        Invalid or timezone-naive creation timestamps are retained. Consent,
+        completion time and last-save time never extend the retention period.
+        The deletion trigger protects removed IDs in this same transaction.
+        """
+        current = now if now is not None else datetime.now(timezone.utc)
+        if current.utcoffset() is None:
+            raise ValueError("now must be timezone-aware")
+        conn = self._raw
+        try:
+            # Lock before scanning so concurrent writes cannot replace a case
+            # between the eligibility check and its deletion.
+            conn.execute("BEGIN IMMEDIATE")
+            rows = conn.execute(
+                "SELECT record_id, created_at FROM investigations"
+            ).fetchall()
+            deleted = 0
+            for row in rows:
+                created_at = _parse_datetime(row["created_at"])
+                if created_at is None or not is_creation_timestamp_provably_expired(
+                    created_at, now=current
+                ):
+                    continue
+                cursor = conn.execute(
+                    "DELETE FROM investigations WHERE record_id = ?",
+                    (row["record_id"],),
+                )
+                deleted += cursor.rowcount
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        return deleted
+
+    def set_memory_reuse_permission(self, record_id: str, *, allowed: bool) -> bool:
+        """Record explicit operator consent, leaving payloads/timestamps intact."""
+        conn = self._raw
+        try:
+            cursor = conn.execute(
+                "UPDATE investigations SET memory_reuse_allowed = ? "
+                "WHERE record_id = ?",
+                (int(allowed), record_id),
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        return cursor.rowcount > 0
 
     def get(self, record_id: str) -> Investigation | None:
         """Return the stored investigation with `record_id`, else ``None``."""
@@ -391,6 +507,86 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
             (max(1, int(limit)),),
         ).fetchall()
         return [self._to_investigation(row) for row in rows]
+
+    def list_memory_candidates(self, *, now: datetime | None = None) -> list[Investigation]:
+        """Read up to five eligible cases, newest UTC creation time then ID.
+
+        Historical cases are context only; this method performs no relevance
+        ranking and supplies no evidence to the verification workflow.
+        Filtering precedes LIMIT, and only the bounded result is hydrated.
+        """
+        conn = self._memory_candidate_connection(now=now)
+        rows = conn.execute(
+            f"SELECT {self._COLUMNS} FROM investigations "
+            f"WHERE {self._MEMORY_ELIGIBILITY} "
+            "ORDER BY memory_candidate_created_utc(created_at) DESC, record_id ASC "
+            "LIMIT 5"
+        ).fetchall()
+        return [self._to_investigation(row) for row in rows]
+
+    def search_memory_cases(
+        self, claim_text: str, *, now: datetime | None = None
+    ) -> list[HistoricalCaseMatch]:
+        """Rank every eligible claim in SQLite, hydrating at most five leads.
+
+        Reads only IDs, original claim text and creation timestamps. Consent
+        and retention are checked afresh on every call, including before
+        cleanup. No verdicts, evidence or workflow instructions are returned.
+        """
+        conn = self._memory_candidate_connection(now=now)
+        query_terms = meaningful_terms(claim_text)
+        if not query_terms:
+            return []
+
+        def relevance(raw: Any) -> int:
+            return len(matched_terms(query_terms, raw)) if isinstance(raw, str) else 0
+
+        conn.create_function("memory_claim_relevance", 1, relevance, deterministic=True)
+        rows = conn.execute(
+            "SELECT record_id, claim_text, created_at, "
+            "memory_claim_relevance(claim_text) AS relevance_score FROM investigations "
+            f"WHERE {self._MEMORY_ELIGIBILITY} "
+            "AND memory_claim_relevance(claim_text) > 0 "
+            "ORDER BY relevance_score DESC, "
+            "memory_candidate_created_utc(created_at) DESC, record_id ASC LIMIT 5"
+        ).fetchall()
+        results = []
+        for row in rows:
+            created_at = _parse_datetime(row["created_at"])
+            assert created_at is not None  # validated by shared eligibility gate
+            results.append(HistoricalCaseMatch(
+                record_id=row["record_id"], claim=Claim(text=row["claim_text"]),
+                created_at=created_at, score=row["relevance_score"],
+                matched_terms=matched_terms(query_terms, row["claim_text"]),
+            ))
+        return results
+
+    def _memory_candidate_connection(self, *, now: datetime | None) -> sqlite3.Connection:
+        """Register the shared retention check with one fixed clock per read."""
+        current = now if now is not None else datetime.now(timezone.utc)
+        if current.utcoffset() is None:
+            raise ValueError("now must be timezone-aware")
+
+        def eligible_created_utc(raw: Any) -> str | None:
+            # Inspect raw timestamps before restoration can supply fallbacks.
+            if not isinstance(raw, str):
+                return None
+            created_at = _parse_datetime(raw)
+            if created_at is None or created_at.utcoffset() is None:
+                return None
+            try:
+                if is_creation_timestamp_provably_expired(created_at, now=current):
+                    return None
+                return created_at.astimezone(timezone.utc).isoformat(timespec="microseconds")
+            except (ValueError, OverflowError):
+                return None
+
+        conn = self._raw
+        # SQLite evaluates the shared Python policy without loading historical
+        # rows/payloads into application memory. The clock is fixed per call.
+        conn.create_function("memory_candidate_created_utc", 1, eligible_created_utc,
+                             deterministic=True)
+        return conn
 
     def count(self) -> int:
         """Return the number of stored investigations."""
@@ -414,4 +610,5 @@ class SqliteInvestigationStore(AbstractContextManager["SqliteInvestigationStore"
             text_evidence=_restore_text(row["text_json"]),
             sub_claims=_restore_sub_claims(row["sub_claims_json"]),
             claim_verdicts=_restore_claim_verdicts(row["claim_verdicts_json"]),
+            memory_reuse_allowed=bool(row["memory_reuse_allowed"]),
         )

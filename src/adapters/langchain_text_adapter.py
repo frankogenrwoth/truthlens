@@ -110,6 +110,7 @@ class LangChainTextAdapter(ClaimAnalysisWorkflow):
         budget: AgentBudget | None = None,
         critic: Critic | None = None,
         allowed_tools: list[str] | None = None,
+        historical_memory_enabled: bool = True,
     ) -> None:
         self._interaction = interaction or NonInteractiveUserInteraction()
         self._store = store
@@ -128,6 +129,7 @@ class LangChainTextAdapter(ClaimAnalysisWorkflow):
                 budget=budget,
                 critic=critic,
                 allowed_tools=allowed_tools,
+                historical_memory_enabled=historical_memory_enabled,
             )
             for mode in RetrievalMode
         }
