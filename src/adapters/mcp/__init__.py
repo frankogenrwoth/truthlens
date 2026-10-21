@@ -29,13 +29,22 @@ from src.adapters.mcp.schemas import (
     VerificationResult,
     VerdictSummary,
 )
+from src.adapters.mcp.server import (
+    INSTRUCTIONS,
+    SERVER_NAME,
+    SERVER_VERSION,
+    build_mcp_server,
+)
 from src.adapters.mcp.tools import DEFAULT_ALLOWED_MODES, McpToolError, McpToolset
 
 __all__ = [
     "DEFAULT_ALLOWED_MODES",
+    "INSTRUCTIONS",
     "MCP_MAX_INPUT_CHARS",
     "MCP_MAX_LIST_LIMIT",
     "MCP_MAX_TOP_K",
+    "SERVER_NAME",
+    "SERVER_VERSION",
     "ClaimVerdictSummary",
     "CitationItem",
     "CorpusHit",
@@ -48,4 +57,5 @@ __all__ = [
     "SourceSummary",
     "VerificationResult",
     "VerdictSummary",
+    "build_mcp_server",
 ]
