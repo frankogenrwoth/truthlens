@@ -58,6 +58,31 @@ from src.domain.models import (
 DEFAULT_ALLOWED_MODES: tuple[RetrievalMode, ...] = (RetrievalMode.CORPUS_ONLY,)
 
 
+def parse_allowed_modes(values: Sequence[str]) -> tuple[RetrievalMode, ...]:
+    """Parse a configured mode allow-list into retrieval modes.
+
+    An unknown name is an error rather than something to drop: a typo in
+    `MCP_ALLOWED_MODES` would otherwise silently change what the surface
+    permits, and the operator would not find out until a client was
+    refused.
+    """
+    modes: list[RetrievalMode] = []
+    for value in values:
+        try:
+            modes.append(RetrievalMode(str(value).strip().lower()))
+        except ValueError as exc:
+            accepted = ", ".join(item.value for item in RetrievalMode)
+            raise ValueError(
+                f"'{value}' is not a retrieval mode. Accepted modes: {accepted}."
+            ) from exc
+    if not modes:
+        raise ValueError(
+            "The MCP mode allow-list is empty, so no client could use the "
+            "server. Name at least one mode."
+        )
+    return tuple(dict.fromkeys(modes))
+
+
 class McpToolError(Exception):
     """A failure a caller can act on.
 

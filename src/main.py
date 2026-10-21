@@ -4,6 +4,7 @@ Entry points:
   - `uvicorn src.main:app`            (HTTP API)
   - `python -m src`                  (CLI)
   - `python -m src --serve`          (HTTP API via uvicorn)
+  - `python -m src --mcp`            (MCP server over stdio)
 
 No business logic lives here; this module only constructs and wires
 concrete objects (the "composition root").
@@ -24,7 +25,10 @@ from src.adapters.api.router import build_api_router
 from src.config import Settings, load_settings
 from src.container import Container
 from src.domain.models import RetrievalMode
-from src.infrastructure.user_interaction import ConsoleUserInteraction
+from src.infrastructure.user_interaction import (
+    ConsoleUserInteraction,
+    NonInteractiveUserInteraction,
+)
 
 APP_NAME = "TruthLens"
 API_PREFIX = "/api/v1"
@@ -191,6 +195,27 @@ def _format_investigation(result) -> str:
     return "\n".join(lines)
 
 
+def _run_mcp_server(settings: Settings) -> None:
+    """Run the MCP server over stdio.
+
+    From this point on stdout belongs to the protocol, so nothing is
+    written there: diagnostics go to stderr. The interaction port is
+    pinned to the non-interactive implementation — a server that asked a
+    question on stdin would corrupt the stream it is speaking on.
+    """
+    container = Container()
+    container.settings.override(settings)
+    container.user_interaction.override(NonInteractiveUserInteraction())
+    try:
+        server = container.mcp_server()
+    except ValueError as exc:
+        # A misconfigured allow-list is an operator error, not a client
+        # error, so it is reported and the process stops.
+        print(f"ERROR: {exc}", file=sys.stderr)
+        sys.exit(2)
+    server.run()
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="truthlens", description=APP_NAME)
     parser.add_argument("claim", nargs="?", help="factual claim to verify (CLI mode)")
@@ -225,6 +250,15 @@ def main(argv: list[str] | None = None) -> None:
             "investigation (default: TOOL_APPROVAL_REQUIRED)"
         ),
     )
+    parser.add_argument(
+        "--mcp",
+        action="store_true",
+        help=(
+            "run as an MCP server over stdio instead of running a claim "
+            "(read-only surface: verify a claim, search the corpus, read "
+            "stored cases)"
+        ),
+    )
     args = parser.parse_args(argv)
 
     settings = load_settings()
@@ -232,6 +266,14 @@ def main(argv: list[str] | None = None) -> None:
         settings = dataclasses.replace(
             settings, tool_approval_required=args.approve_tools
         )
+
+    # The MCP server speaks JSON-RPC over stdout, so it is checked before
+    # the HTTP branch: an MCP client starts this process with piped
+    # stdin, and `not sys.stdin.isatty()` would otherwise send it to
+    # uvicorn.
+    if args.mcp:
+        _run_mcp_server(settings)
+        return
 
     if args.serve or (args.claim is None and not sys.stdin.isatty()):
         import uvicorn
