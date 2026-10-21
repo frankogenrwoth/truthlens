@@ -82,8 +82,8 @@ class ClaimVerdictSummary(BaseModel):
     not have to filter the union by source to find what supported it.
     """
 
-    claim_id: str = ""
-    claim: str = ""
+    claim_id: str
+    claim: str
     category: str | None = None
     confidence: float | None = None
     explanation: str = ""
@@ -103,9 +103,9 @@ class VerificationResult(BaseModel):
     truthful if the wiring ever changes.
     """
 
-    investigation_id: str = ""
-    status: str = ""
-    mode: str = ""
+    investigation_id: str
+    status: str
+    mode: str
     persisted: bool = False
     truncated: bool = False
     steps_taken: int = 0
@@ -136,7 +136,7 @@ class CorpusSearchResult(BaseModel):
     list on its own is indistinguishable from a broken search.
     """
 
-    query: str = ""
+    query: str
     hits: list[CorpusHit] = Field(default_factory=list)
     note: str = ""
 
@@ -144,10 +144,10 @@ class CorpusSearchResult(BaseModel):
 class InvestigationSummary(BaseModel):
     """One stored investigation, without its evidence."""
 
-    id: str = ""
-    claim: str = ""
-    status: str = ""
-    mode: str = ""
+    id: str
+    claim: str
+    status: str
+    mode: str
     category: str | None = None
     steps_taken: int = 0
     created_at: datetime | None = None
@@ -169,8 +169,8 @@ class SourceSummary(BaseModel):
     trusted for.
     """
 
-    source_id: str = ""
-    title: str = ""
+    source_id: str
+    title: str
     source_org: str = ""
     source_url: str = ""
     published: str = ""

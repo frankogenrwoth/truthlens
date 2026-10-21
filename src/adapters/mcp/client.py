@@ -17,7 +17,7 @@ import sys
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Sequence, TextIO
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
@@ -70,11 +70,13 @@ class TruthLensMcpClient:
         server_args: Sequence[str] = ("-m", "src", "--mcp"),
         env: dict[str, str] | None = None,
         cwd: Path | str | None = None,
+        errlog: TextIO | None = None,
     ) -> None:
         self._command = command or sys.executable
         self._server_args = list(server_args)
         self._env = env
         self._cwd = Path(cwd) if cwd is not None else PROJECT_ROOT
+        self._errlog = errlog if errlog is not None else sys.stderr
         self._stack = AsyncExitStack()
         self._session: ClientSession | None = None
         self._identity: ServerIdentity | None = None
@@ -88,7 +90,9 @@ class TruthLensMcpClient:
             env=self._server_env(),
             cwd=str(self._cwd),
         )
-        read, write = await self._stack.enter_async_context(stdio_client(parameters))
+        read, write = await self._stack.enter_async_context(
+            stdio_client(parameters, errlog=self._errlog)
+        )
         self._session = await self._stack.enter_async_context(
             ClientSession(read, write)
         )
