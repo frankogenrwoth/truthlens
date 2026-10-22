@@ -43,7 +43,7 @@ IDs deleted before this protection was installed cannot be recovered.
 - **Backend:** Python, FastAPI
 - **AI/ML:** Google Gemini (via OpenAI-compatible API), RAG pipeline
 - **Embeddings:** Gemini Embedding 2 (`gemini-embedding-2`)
-- **Vector Store:** ChromaDB / FAISS (TBD)
+- **Vector Store:** SQLite-backed embedding store
 - **External APIs:** Tavily (web search), X API (social media)
 - **Task Management:** ClickUp
 - **Version Control:** Git + GitHub
@@ -54,18 +54,24 @@ IDs deleted before this protection was installed cannot be recovered.
 truthlens/
 ├── README.md
 ├── .env.example
+├── requirements.txt
 ├── docs/
-│   ├── requirements/        # User stories, acceptance criteria, project charter
-│   ├── architecture/        # System design, diagrams, decisions
+│   ├── requirements/        # Project charter and selection notes
+│   ├── architecture/        # Current design and architecture history
 │   ├── weekly-reports/      # Weekly progress reports
-│   └── evaluation/          # Evaluation datasets, results, analysis
-├── prompts/                 # Versioned prompt specifications
-├── knowledge/               # Corpus metadata and provenance (no restricted data)
-├── src/                     # Application source code
-├── tests/                   # Unit, integration, and evaluation tests
+│   ├── evaluation/          # Evaluation plans, datasets, results, and analysis
+│   ├── testing/             # Test plans and results
+│   ├── tools/               # Tool catalogue
+│   └── operations/          # Retention and cleanup operations
+├── prompts/                 # Prompt definitions and registry
+├── knowledge/               # Corpus sources and provenance metadata
+├── src/                     # Application packages and entry points
+├── tests/                   # Automated tests (currently under unit/)
+├── scripts/                 # Corpus, evaluation, and development utilities
 └── evidence/
+    ├── evaluation/          # Evaluation evidence
     ├── traces/              # Agent execution traces
-    ├── screenshots/         # UI and demo screenshots
+    ├── screenshots/         # Screenshot evidence
     └── demo/                # Demo materials
 ```
 
@@ -181,7 +187,7 @@ Branch naming: use `feature/...` for new work, and `fix/...` for bug fixes.
 
 ## Academic Integrity
 
-This project uses AI tools as part of the BSE4104 curriculum. All AI-assisted work is reviewed, tested, and explained by team members. See the AI Engineering Log in `docs/` for declarations.
+This project uses AI tools as part of the BSE4104 curriculum. All AI-assisted work is reviewed, tested, and explained by team members.
 
 ## License
 

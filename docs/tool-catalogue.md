@@ -5,6 +5,10 @@
 **Last revised:** with the tool-calling agent rewrite
 **Owner:** AI Engineering Lead / QA Lead
 
+The plain-language Week 4 overview is preserved in the
+[historical catalogue](tools/archive/tool-catalogue-week4.md). This document
+describes the current implementation.
+
 ---
 
 ## Overview

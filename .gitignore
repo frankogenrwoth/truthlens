@@ -6,7 +6,7 @@ __pycache__/
 dist/
 build/
 *.egg
-evaluate_rag2.py
+/scripts/evaluate_rag2.py
 
 # Virtual environment
 venv/
@@ -29,7 +29,12 @@ Thumbs.db
 # Data (do not commit restricted data)
 data/
 *.db
+*.sqlite
 *.sqlite3
+*.db-wal
+*.db-shm
+*.sqlite3-wal
+*.sqlite3-shm
 
 # Logs
 *.log
