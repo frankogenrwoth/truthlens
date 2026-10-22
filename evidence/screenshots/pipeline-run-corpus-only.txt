@@ -1,0 +1,239 @@
+﻿Allow this agent to save the finished investigation to the local database?
+  [y/n]
+  (record "The President of Uganda is elected for a five-year term." (corpus-only mode, supported, 1 claim))
+  > {
+  "id": "96200bb7c90b42529a34260f80c937c3",
+  "claim": {
+    "text": "The President of Uganda is elected for a five-year term."
+  },
+  "status": "completed",
+  "steps_taken": 4,
+  "created_at": "2026-10-22 22:28:43.630077+00:00",
+  "completed_at": "2026-10-22 22:28:43.630077+00:00",
+  "mode": "corpus-only",
+  "analysis": null,
+  "verdict": {
+    "category": "supported",
+    "confidence": 1.0,
+    "explanation": "The submitted text is fully supported by the evidence.\nThe text makes 1 testable claim: 1 supported.\nOverall verdict: SUPPORTED\n\n  1. SUPPORTED  (1.00)  \"The President of Uganda is elected for a five-year term.\"",
+    "citations": [
+      {
+        "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+        "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+        "source_type": "ULII / Laws.Africa",
+        "provenance": "ULII / Laws.Africa",
+        "metadata": {
+          "source_type": "query_corpus"
+        }
+      }
+    ]
+  },
+  "evidence": [
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## The President ### 105. Tenure of office of the President **(1)** A person elected President under this Constitution shall, subject to clause (3) of this Article, hold office for a term of five years.",
+      "score": 0.83,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## The President ### 105. Tenure of office of the President **(2)** A person may be elected under this Constitution to hold office as President for one or more terms as prescribed by this Article. **(2a)** A bill for an Act of Parliament seeking to amend this clause and clause (2) of this Article shall not be taken as passed unless\u2014 - **(a)** it is supported at the second and third reading in Parliament by not less than two thirds of all Members of Parliament; and - **(b)** has been referred to a decision of the people and approved by them in a refer...",
+      "score": 0.819,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## Electoral Commission ### 60. Electoral Commission **(3)** The members of the Commission shall hold office for seven years, and their appointment may be renewed for one more term only.",
+      "score": 0.795,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## Establishment, composition and functions of Parliament ### 77. Parliament of Uganda **(3)** Subject to this Constitution, the term of Parliament shall be five years from the date of its first sitting after a general election.",
+      "score": 0.788,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## Political systems ### 74. Change of political systems by referenda or elections **(3)** The resolutions or petitions for the purposes of changing the political system shall be taken only in the fourth year of the term of any Parliament. **75. Prohibition of one-party State** Parliament shall have no power to enact a law establishing a one-party State.",
+      "score": 0.768,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    }
+  ],
+  "text_evidence": {
+    "text": "The President of Uganda is elected for a five-year term.",
+    "raw_text": "The President of Uganda is elected for a five-year term.",
+    "char_count": 56,
+    "truncated": false,
+    "content_hash": "bdd87c5189f117858eef5b484942dc0d72fdee7b42e7c0826a148e961c970346"
+  },
+  "sub_claims": [
+    {
+      "claim_id": "c1",
+      "text": "The President of Uganda is elected for a five-year term.",
+      "source_span": "The President of Uganda is elected for a five-year term.",
+      "entities": [
+        "Uganda"
+      ],
+      "search_hints": [
+        "President of Uganda term length",
+        "Uganda presidential election term years"
+      ]
+    }
+  ],
+  "claim_verdicts": [
+    {
+      "sub_claim": {
+        "claim_id": "c1",
+        "text": "The President of Uganda is elected for a five-year term.",
+        "source_span": "The President of Uganda is elected for a five-year term.",
+        "entities": [
+          "Uganda"
+        ],
+        "search_hints": [
+          "President of Uganda term length",
+          "Uganda presidential election term years"
+        ]
+      },
+      "verdict": {
+        "category": "supported",
+        "confidence": 1.0,
+        "explanation": "The text claims: \"The President of Uganda is elected for a five-year term.\"\n  Evidence:     5 sources \u2014 Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023, Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023 (+3 more)\n  Assessment:   Article 105(1) of the Constitution of the Republic of Uganda explicitly states that a person elected President shall hold office for a term of five years. This directly corroborates the statement in question.\n  Verdict:      SUPPORTED (confidence 1.00)",
+        "citations": [
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          }
+        ]
+      },
+      "assessment": "Article 105(1) of the Constitution of the Republic of Uganda explicitly states that a person elected President shall hold office for a term of five years. This directly corroborates the statement in question.",
+      "evidence": [
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## The President ### 105. Tenure of office of the President **(1)** A person elected President under this Constitution shall, subject to clause (3) of this Article, hold office for a term of five years.",
+          "score": 0.83,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## The President ### 105. Tenure of office of the President **(2)** A person may be elected under this Constitution to hold office as President for one or more terms as prescribed by this Article. **(2a)** A bill for an Act of Parliament seeking to amend this clause and clause (2) of this Article shall not be taken as passed unless\u2014 - **(a)** it is supported at the second and third reading in Parliament by not less than two thirds of all Members of Parliament; and - **(b)** has been referred to a decision of the people and approved by them in a refer...",
+          "score": 0.819,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## Electoral Commission ### 60. Electoral Commission **(3)** The members of the Commission shall hold office for seven years, and their appointment may be renewed for one more term only.",
+          "score": 0.795,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## Establishment, composition and functions of Parliament ### 77. Parliament of Uganda **(3)** Subject to this Constitution, the term of Parliament shall be five years from the date of its first sitting after a general election.",
+          "score": 0.788,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## Political systems ### 74. Change of political systems by referenda or elections **(3)** The resolutions or petitions for the purposes of changing the political system shall be taken only in the fourth year of the term of any Parliament. **75. Prohibition of one-party State** Parliament shall have no power to enact a law establishing a one-party State.",
+          "score": 0.768,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        }
+      ],
+      "tool_calls": [
+        {
+          "name": "query_corpus",
+          "arguments": {
+            "query": "President of Uganda term length"
+          },
+          "ok": true,
+          "hits": 5,
+          "new_hits": 5
+        }
+      ],
+      "iterations": 2,
+      "stop_reason": "final_answer"
+    }
+  ],
+  "memory_reuse_allowed": false
+}

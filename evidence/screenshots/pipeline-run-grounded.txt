@@ -1,0 +1,239 @@
+﻿Allow this agent to save the finished investigation to the local database?
+  [y/n]
+  (record "Uganda schools were not closed due to the 2026 Ebola outbreak." (grounded mode, unverified, 1 claim))
+  > {
+  "id": "6717edf8766a42c5823bb9d9e8782996",
+  "claim": {
+    "text": "Uganda schools were not closed due to the 2026 Ebola outbreak."
+  },
+  "status": "completed",
+  "steps_taken": 4,
+  "created_at": "2026-10-22 22:44:21.329113+00:00",
+  "completed_at": "2026-10-22 22:44:21.329113+00:00",
+  "mode": "grounded",
+  "analysis": null,
+  "verdict": {
+    "category": "unverified",
+    "confidence": 0.0,
+    "explanation": "The submitted text cannot be verified because no relevant evidence regarding a 2026 Ebola outbreak or associated school closures in Uganda was found.\nThe text makes 1 testable claim: 1 unverified.\nOverall verdict: UNVERIFIED\n\n  1. UNVERIFIED (0.00)  \"Uganda schools were not closed due to the 2026 Ebola outbreak.\"",
+    "citations": [
+      {
+        "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+        "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+        "source_type": "ULII / Laws.Africa",
+        "provenance": "ULII / Laws.Africa",
+        "metadata": {
+          "source_type": "query_corpus"
+        }
+      }
+    ]
+  },
+  "evidence": [
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## General ### 34. Rights of children **(3)** No child shall be deprived by any person of medical treatment, education or any other social or economic benefit by reason of religious or other beliefs.",
+      "score": 0.645,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## General ### 23. Protection of personal liberty **(1)** No person shall be deprived of personal liberty except in any of the following cases\u2014 - **(a)** in execution of the sentence or order of a court, whether established for Uganda or another country or of an international court or tribunal in respect of a criminal offence of which that person has been convicted, or of an order of a court punishing the person for contempt of court; - **(b)** in execution of the order of a court made to secure the fulfillment of any obligation imposed on that perso...",
+      "score": 0.645,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## Social and economic objectives - XIV. **General social and economic objectives** The State shall endeavour to fulfil the fundamental rights of all Ugandans to social justice and economic development and shall, in particular, ensure that\u2014 - **(a)** all developmental efforts are directed at ensuring the maximum social and cultural well-being of the people; and - **(b)** all Ugandans enjoy rights and opportunities and access to education, health services, clean and safe water, work, decent shelter, adequate clothing, food security and pension and ret...",
+      "score": 0.641,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## The President ### 110. State of emergency **(1)** The President may, in consultation with the Cabinet, by proclamation, declare that a state of emergency exists in Uganda or any part of Uganda if the President is satisfied that circumstances exist in Uganda or in that part of Uganda\u2014 - **(a)** in which Uganda or that part of it is threatened by war or external aggression; - **(b)** in which the security or the economic life of the country or that part is threatened by internal insurgency or natural disaster; or - **(c)** which render necessary the...",
+      "score": 0.64,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## Human rights and freedoms during a state of emergency ### 46. Effect of laws enacted for a state of emergency **(1)** An Act of Parliament shall not be taken to contravene the rights and freedoms guaranteed in this Chapter, if that Act authorises the taking of measures that are reasonably justifiable for dealing with a state of emergency.",
+      "score": 0.635,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    }
+  ],
+  "text_evidence": {
+    "text": "Uganda schools were not closed due to the 2026 Ebola outbreak.",
+    "raw_text": "Uganda schools were not closed due to the 2026 Ebola outbreak.",
+    "char_count": 62,
+    "truncated": false,
+    "content_hash": "22975d45936714179a8bb9ab2812d1c5afddc66fd0b8c33f6c8d82ab86684ec5"
+  },
+  "sub_claims": [
+    {
+      "claim_id": "c1",
+      "text": "Uganda schools were not closed due to the 2026 Ebola outbreak.",
+      "source_span": "Uganda schools were not closed due to the 2026 Ebola outbreak.",
+      "entities": [
+        "Uganda"
+      ],
+      "search_hints": [
+        "Uganda schools closed Ebola outbreak 2026",
+        "Uganda school closure Ebola 2026"
+      ]
+    }
+  ],
+  "claim_verdicts": [
+    {
+      "sub_claim": {
+        "claim_id": "c1",
+        "text": "Uganda schools were not closed due to the 2026 Ebola outbreak.",
+        "source_span": "Uganda schools were not closed due to the 2026 Ebola outbreak.",
+        "entities": [
+          "Uganda"
+        ],
+        "search_hints": [
+          "Uganda schools closed Ebola outbreak 2026",
+          "Uganda school closure Ebola 2026"
+        ]
+      },
+      "verdict": {
+        "category": "unverified",
+        "confidence": 0.0,
+        "explanation": "The text claims: \"Uganda schools were not closed due to the 2026 Ebola outbreak.\"\n  Evidence:     5 sources \u2014 Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023, Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023 (+3 more)\n  Assessment:   No relevant evidence regarding a 2026 Ebola outbreak or associated school closures in Uganda was found in the controlled corpus.\n  Verdict:      UNVERIFIED (confidence 0.00)",
+        "citations": [
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          }
+        ]
+      },
+      "assessment": "No relevant evidence regarding a 2026 Ebola outbreak or associated school closures in Uganda was found in the controlled corpus.",
+      "evidence": [
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## General ### 34. Rights of children **(3)** No child shall be deprived by any person of medical treatment, education or any other social or economic benefit by reason of religious or other beliefs.",
+          "score": 0.645,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## General ### 23. Protection of personal liberty **(1)** No person shall be deprived of personal liberty except in any of the following cases\u2014 - **(a)** in execution of the sentence or order of a court, whether established for Uganda or another country or of an international court or tribunal in respect of a criminal offence of which that person has been convicted, or of an order of a court punishing the person for contempt of court; - **(b)** in execution of the order of a court made to secure the fulfillment of any obligation imposed on that perso...",
+          "score": 0.645,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## Social and economic objectives - XIV. **General social and economic objectives** The State shall endeavour to fulfil the fundamental rights of all Ugandans to social justice and economic development and shall, in particular, ensure that\u2014 - **(a)** all developmental efforts are directed at ensuring the maximum social and cultural well-being of the people; and - **(b)** all Ugandans enjoy rights and opportunities and access to education, health services, clean and safe water, work, decent shelter, adequate clothing, food security and pension and ret...",
+          "score": 0.641,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## The President ### 110. State of emergency **(1)** The President may, in consultation with the Cabinet, by proclamation, declare that a state of emergency exists in Uganda or any part of Uganda if the President is satisfied that circumstances exist in Uganda or in that part of Uganda\u2014 - **(a)** in which Uganda or that part of it is threatened by war or external aggression; - **(b)** in which the security or the economic life of the country or that part is threatened by internal insurgency or natural disaster; or - **(c)** which render necessary the...",
+          "score": 0.64,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## Human rights and freedoms during a state of emergency ### 46. Effect of laws enacted for a state of emergency **(1)** An Act of Parliament shall not be taken to contravene the rights and freedoms guaranteed in this Chapter, if that Act authorises the taking of measures that are reasonably justifiable for dealing with a state of emergency.",
+          "score": 0.635,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        }
+      ],
+      "tool_calls": [
+        {
+          "name": "query_corpus",
+          "arguments": {
+            "query": "Ebola outbreak 2026 schools closed Uganda"
+          },
+          "ok": true,
+          "hits": 5,
+          "new_hits": 5
+        }
+      ],
+      "iterations": 2,
+      "stop_reason": "final_answer"
+    }
+  ],
+  "memory_reuse_allowed": false
+}
