@@ -15,7 +15,7 @@ evidence files in the repo.
 | 3 | 15 RAG evaluation test questions | `docs/evaluation/rag-evaluation-questions.md` | 15 questions designed |
 | 3 | RAG pipeline test run | `evidence/evaluation/rag-pipeline-v1.0-20260924-131926.json` | 11/15 correct (73%) |
 | 3 | RAG evaluation table | `docs/evaluation/week3-rag-evaluation-table.md` | Full results + failure analysis |
-| 4 | Tool test runner | `scripts/test_tools.py` | 5/6 passed |
+| 4 | Tool test runner | `scripts/test_tools.py` | 5/6 passed |i 
 | 4 | Tool test results | `docs/evaluation/week4-tool-testing.md` | Pass/fail table, 6 scenarios |
 | 4 | Tool test evidence | `evidence/evaluation/tool-testing-v1.0-20260930-234005.json` | Raw JSON |
 | 5 | Trace 1 — successful workflow | `evidence/traces/trace-01-corpus-only-president-term-20261001.json` | SUPPORTED 1.0, 4 steps |
@@ -133,6 +133,9 @@ evidence/
     trace-02-grounded-president-term-20261001.json       ← Week 5
     trace-03-grounded-fifa-failure-recovery-20261001.json ← Week 5
     sample-observability-trace-20261001.jsonl            ← Week 7
-  screenshots/   ← (empty — screenshots taken manually)
+  screenshots/
+    pipeline-run-corpus-only.txt    ← corpus-only mode, SUPPORTED verdict
+    pipeline-run-grounded.txt       ← grounded mode, UNVERIFIED verdict
+    pipeline-run-unverified.txt     ← grounded mode, FIFA World Cup, UNVERIFIED
   demo/          ← (empty — demo artefacts pending)
 ```
