@@ -55,6 +55,7 @@ from src.application.interfaces import (
 )
 from src.config import AgentBudget
 from src.domain.models import RetrievalMode, SubClaim
+from src.infrastructure.guardrails import GuardrailService
 from src.infrastructure.pipeline.agent_tools import Critic
 from src.infrastructure.pipeline.nodes import (
     FANOUT_CLAIM_HINTS,
@@ -125,6 +126,7 @@ def build_pipeline_graph(
     critic: Critic | None = None,
     allowed_tools: list[str] | None = None,
     historical_memory_enabled: bool = True,
+    guardrail: GuardrailService | None = None,
 ) -> Any:
     """Compile a text-verification pipeline for ``mode``.
 
@@ -145,7 +147,11 @@ def build_pipeline_graph(
 
     builder = StateGraph(InvestigationState)
     builder.add_node(  # type: ignore[arg-type]
-        NODE_TEXT_EVIDENCE, build_text_evidence_node(max_chars=budget.max_input_chars)
+        NODE_TEXT_EVIDENCE,
+        build_text_evidence_node(
+            max_chars=budget.max_input_chars,
+            guardrail=guardrail,
+        ),
     )
     builder.add_node(  # type: ignore[arg-type]
         NODE_EXTRACT_CLAIMS,
@@ -177,8 +183,24 @@ def build_pipeline_graph(
             ),
         )
 
+    def _route_text_evidence(state: dict[str, Any]) -> str:
+        if state.get("guardrail_rejected"):
+            return NODE_COMBINE_VERDICTS
+        return NODE_EXTRACT_CLAIMS
+
+    def _route_combine_verdicts(state: dict[str, Any]) -> str:
+        if state.get("guardrail_rejected"):
+            return END
+        if store is not None and historical_memory_enabled:
+            return NODE_HISTORICAL_MEMORY
+        return NODE_SAVE_VERDICT if store else END
+
     builder.add_edge(START, NODE_TEXT_EVIDENCE)
-    builder.add_edge(NODE_TEXT_EVIDENCE, NODE_EXTRACT_CLAIMS)
+    builder.add_conditional_edges(
+        NODE_TEXT_EVIDENCE,
+        _route_text_evidence,
+        [NODE_EXTRACT_CLAIMS, NODE_COMBINE_VERDICTS],
+    )
     builder.add_conditional_edges(
         NODE_EXTRACT_CLAIMS,
         _route_claims,
@@ -186,10 +208,18 @@ def build_pipeline_graph(
     )
     builder.add_edge(NODE_ANALYZE_CLAIM, NODE_COMBINE_VERDICTS)
     if store is not None and historical_memory_enabled:
-        builder.add_edge(NODE_COMBINE_VERDICTS, NODE_HISTORICAL_MEMORY)
+        builder.add_conditional_edges(
+            NODE_COMBINE_VERDICTS,
+            _route_combine_verdicts,
+            [NODE_HISTORICAL_MEMORY, END],
+        )
         builder.add_edge(NODE_HISTORICAL_MEMORY, NODE_SAVE_VERDICT)
     else:
-        builder.add_edge(NODE_COMBINE_VERDICTS, NODE_SAVE_VERDICT if store else END)
+        builder.add_conditional_edges(
+            NODE_COMBINE_VERDICTS,
+            _route_combine_verdicts,
+            [NODE_SAVE_VERDICT if store else END, END],
+        )
     if store is not None:
         builder.add_edge(NODE_SAVE_VERDICT, END)
 
