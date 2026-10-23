@@ -1,0 +1,335 @@
+﻿{
+  "id": "613f768cf08a4516aa2ee13ba83c072a",
+  "claim": {
+    "text": "Uganda currently has an active Ebola Bundibugyo virus disease outbreak."
+  },
+  "status": "completed",
+  "steps_taken": 4,
+  "created_at": "2026-10-23 17:43:05.156654+00:00",
+  "completed_at": "2026-10-23 17:43:05.156654+00:00",
+  "mode": "corpus-only",
+  "analysis": null,
+  "verdict": {
+    "category": "unverified",
+    "confidence": 0.0,
+    "explanation": "The submitted text contains a claim that could not be verified due to a lack of relevant evidence in the available corpus.\nThe text makes 1 testable claim: 1 unverified.\nOverall verdict: UNVERIFIED\n\n  1. UNVERIFIED (0.00)  \"Uganda currently has an active Ebola Bundibugyo virus disease outbreak.\"",
+    "citations": [
+      {
+        "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+        "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+        "source_type": "ULII / Laws.Africa",
+        "provenance": "ULII / Laws.Africa",
+        "metadata": {
+          "source_type": "query_corpus"
+        }
+      }
+    ]
+  },
+  "evidence": [
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## The President ### 110. State of emergency **(1)** The President may, in consultation with the Cabinet, by proclamation, declare that a state of emergency exists in Uganda or any part of Uganda if the President is satisfied that circumstances exist in Uganda or in that part of Uganda\u2014 - **(a)** in which Uganda or that part of it is threatened by war or external aggression; - **(b)** in which the security or the economic life of the country or that part is threatened by internal insurgency or natural disaster; or - **(c)** which render necessary the...",
+      "score": 0.628,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## General ### 23. Protection of personal liberty **(1)** No person shall be deprived of personal liberty except in any of the following cases\u2014 - **(a)** in execution of the sentence or order of a court, whether established for Uganda or another country or of an international court or tribunal in respect of a criminal offence of which that person has been convicted, or of an order of a court punishing the person for contempt of court; - **(b)** in execution of the order of a court made to secure the fulfillment of any obligation imposed on that perso...",
+      "score": 0.62,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## Human rights and freedoms during a state of emergency ### 47. Detention under emergency laws Where a person is restricted or detained under a law made for the purpose of a state of emergency, the following provisions shall apply\u2014 - **(a)** he or she shall, within twenty-four hours after the commencement of the restriction or detention, be furnished with a statement in writing specifying the grounds upon which he or she is restricted or detained; - **(b)** the spouse or next-of-kin of or other person named by the person restricted or detained shall...",
+      "score": 0.606,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## Human rights and freedoms during a state of emergency ### 46. Effect of laws enacted for a state of emergency **(1)** An Act of Parliament shall not be taken to contravene the rights and freedoms guaranteed in this Chapter, if that Act authorises the taking of measures that are reasonably justifiable for dealing with a state of emergency.",
+      "score": 0.605,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## Social and economic objectives - XIV. **General social and economic objectives** The State shall endeavour to fulfil the fundamental rights of all Ugandans to social justice and economic development and shall, in particular, ensure that\u2014 - **(a)** all developmental efforts are directed at ensuring the maximum social and cultural well-being of the people; and - **(b)** all Ugandans enjoy rights and opportunities and access to education, health services, clean and safe water, work, decent shelter, adequate clothing, food security and pension and ret...",
+      "score": 0.603,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## General ### 25. Protection from slavery, servitude and forced labour **(3)** For the purposes of this Article, \"forced labour\" does not include\u2014 - **(a)** any labour required in consequence of the sentence or order of a court; - **(b)** any labour required of any person while that person is lawfully detained which, though not required in consequence of the sentence or order of a court, is reasonably necessary in the interests of hygiene or for the maintenance of the place at which the person is detained; - **(c)** any labour required of a member o...",
+      "score": 0.478,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## Electoral Commission ### 60. Electoral Commission **(1)** There shall be an Electoral Commission which shall consist of a Chairperson, a Deputy Chairperson and five other members appointed by the President with the approval of Parliament.",
+      "score": 0.477,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## General ### 20. Fundamental and other human rights and freedoms **(1)** All persons are equal before and under the law in all spheres of political, economic, social and cultural life and in every other respect and shall enjoy equal protection of the law.",
+      "score": 0.476,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    }
+  ],
+  "text_evidence": {
+    "text": "Uganda currently has an active Ebola Bundibugyo virus disease outbreak.",
+    "raw_text": "Uganda currently has an active Ebola Bundibugyo virus disease outbreak.",
+    "char_count": 71,
+    "truncated": false,
+    "content_hash": "30737badb2f74a23f6d4012fcf07f4140a74ac95fa690bd2dad1a05f33d81318"
+  },
+  "sub_claims": [
+    {
+      "claim_id": "c1",
+      "text": "Uganda currently has an active Ebola Bundibugyo virus disease outbreak.",
+      "source_span": "Uganda currently has an active Ebola Bundibugyo virus disease outbreak.",
+      "entities": [
+        "Uganda",
+        "Ebola Bundibugyo virus"
+      ],
+      "search_hints": [
+        "Uganda Ebola Bundibugyo virus outbreak",
+        "Ebola Bundibugyo outbreak Uganda active"
+      ]
+    }
+  ],
+  "claim_verdicts": [
+    {
+      "sub_claim": {
+        "claim_id": "c1",
+        "text": "Uganda currently has an active Ebola Bundibugyo virus disease outbreak.",
+        "source_span": "Uganda currently has an active Ebola Bundibugyo virus disease outbreak.",
+        "entities": [
+          "Uganda",
+          "Ebola Bundibugyo virus"
+        ],
+        "search_hints": [
+          "Uganda Ebola Bundibugyo virus outbreak",
+          "Ebola Bundibugyo outbreak Uganda active"
+        ]
+      },
+      "verdict": {
+        "category": "unverified",
+        "confidence": 0.0,
+        "explanation": "The text claims: \"Uganda currently has an active Ebola Bundibugyo virus disease outbreak.\"\n  Evidence:     8 sources \u2014 Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023, Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023 (+6 more)\n  Assessment:   No relevant evidence regarding an active Ebola Bundibugyo outbreak was found in the controlled corpus.\n  Verdict:      UNVERIFIED (confidence 0.00)",
+        "citations": [
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          }
+        ]
+      },
+      "assessment": "No relevant evidence regarding an active Ebola Bundibugyo outbreak was found in the controlled corpus.",
+      "evidence": [
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## The President ### 110. State of emergency **(1)** The President may, in consultation with the Cabinet, by proclamation, declare that a state of emergency exists in Uganda or any part of Uganda if the President is satisfied that circumstances exist in Uganda or in that part of Uganda\u2014 - **(a)** in which Uganda or that part of it is threatened by war or external aggression; - **(b)** in which the security or the economic life of the country or that part is threatened by internal insurgency or natural disaster; or - **(c)** which render necessary the...",
+          "score": 0.628,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## General ### 23. Protection of personal liberty **(1)** No person shall be deprived of personal liberty except in any of the following cases\u2014 - **(a)** in execution of the sentence or order of a court, whether established for Uganda or another country or of an international court or tribunal in respect of a criminal offence of which that person has been convicted, or of an order of a court punishing the person for contempt of court; - **(b)** in execution of the order of a court made to secure the fulfillment of any obligation imposed on that perso...",
+          "score": 0.62,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## Human rights and freedoms during a state of emergency ### 47. Detention under emergency laws Where a person is restricted or detained under a law made for the purpose of a state of emergency, the following provisions shall apply\u2014 - **(a)** he or she shall, within twenty-four hours after the commencement of the restriction or detention, be furnished with a statement in writing specifying the grounds upon which he or she is restricted or detained; - **(b)** the spouse or next-of-kin of or other person named by the person restricted or detained shall...",
+          "score": 0.606,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## Human rights and freedoms during a state of emergency ### 46. Effect of laws enacted for a state of emergency **(1)** An Act of Parliament shall not be taken to contravene the rights and freedoms guaranteed in this Chapter, if that Act authorises the taking of measures that are reasonably justifiable for dealing with a state of emergency.",
+          "score": 0.605,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## Social and economic objectives - XIV. **General social and economic objectives** The State shall endeavour to fulfil the fundamental rights of all Ugandans to social justice and economic development and shall, in particular, ensure that\u2014 - **(a)** all developmental efforts are directed at ensuring the maximum social and cultural well-being of the people; and - **(b)** all Ugandans enjoy rights and opportunities and access to education, health services, clean and safe water, work, decent shelter, adequate clothing, food security and pension and ret...",
+          "score": 0.603,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## General ### 25. Protection from slavery, servitude and forced labour **(3)** For the purposes of this Article, \"forced labour\" does not include\u2014 - **(a)** any labour required in consequence of the sentence or order of a court; - **(b)** any labour required of any person while that person is lawfully detained which, though not required in consequence of the sentence or order of a court, is reasonably necessary in the interests of hygiene or for the maintenance of the place at which the person is detained; - **(c)** any labour required of a member o...",
+          "score": 0.478,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## Electoral Commission ### 60. Electoral Commission **(1)** There shall be an Electoral Commission which shall consist of a Chairperson, a Deputy Chairperson and five other members appointed by the President with the approval of Parliament.",
+          "score": 0.477,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## General ### 20. Fundamental and other human rights and freedoms **(1)** All persons are equal before and under the law in all spheres of political, economic, social and cultural life and in every other respect and shall enjoy equal protection of the law.",
+          "score": 0.476,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        }
+      ],
+      "tool_calls": [
+        {
+          "name": "query_corpus",
+          "arguments": {
+            "query": "Uganda Ebola Bundibugyo virus outbreak"
+          },
+          "ok": true,
+          "hits": 5,
+          "new_hits": 5
+        },
+        {
+          "name": "query_corpus",
+          "arguments": {
+            "query": "Ebola Bundibugyo",
+            "top_k": 5
+          },
+          "ok": true,
+          "hits": 5,
+          "new_hits": 3
+        }
+      ],
+      "iterations": 3,
+      "stop_reason": "final_answer"
+    }
+  ],
+  "memory_reuse_allowed": false
+}

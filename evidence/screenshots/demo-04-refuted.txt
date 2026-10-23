@@ -1,0 +1,246 @@
+﻿{
+  "id": "604382c4abad49658dbab0beff1ad5f1",
+  "claim": {
+    "text": "The Uganda Police Force issued an official communication recruiting polling constables before 10 October 2025."
+  },
+  "status": "completed",
+  "steps_taken": 4,
+  "created_at": "2026-10-23 17:39:46.204606+00:00",
+  "completed_at": "2026-10-23 17:39:46.204606+00:00",
+  "mode": "corpus-only",
+  "analysis": null,
+  "verdict": {
+    "category": "unverified",
+    "confidence": 0.0,
+    "explanation": "The submitted text cannot be verified as no relevant evidence was found in the controlled corpus regarding the Uganda Police Force recruiting polling constables.\nThe text makes 1 testable claim: 1 unverified.\nOverall verdict: UNVERIFIED\n\n  1. UNVERIFIED (0.00)  \"The Uganda Police Force issued an official communication recruiting polling constables before 10 October 2025.\"",
+    "citations": [
+      {
+        "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+        "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+        "source_type": "ULII / Laws.Africa",
+        "provenance": "ULII / Laws.Africa",
+        "metadata": {
+          "source_type": "query_corpus"
+        }
+      }
+    ]
+  },
+  "evidence": [
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## Chapter Three \u2013 Citizenship ### 17. Duties of a citizen **(2)** It is the duty of all able-bodied citizens to undergo military training for the defence of this Constitution and the protection of the territorial integrity of Uganda whenever called upon to do so; and the State shall ensure that facilities are available for such training.",
+      "score": 0.682,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## The President ### 102. Qualifications and disqualifications of the President **(1)** A person is qualified for election as President if that person\u2014 - **(a)** is a citizen of Uganda by birth; - **(b)** is a registered voter; and - **(c)** has completed a minimum formal education of Advanced Level standard or its equivalent.",
+      "score": 0.681,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## Electoral Commission ### 68. Voting at elections and referenda **(3)** A candidate is entitled to be present in person or through his or her representatives or polling agents at the polling station throughout the period of voting, counting of the votes and ascertaining of the results of the poll.",
+      "score": 0.679,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## Electoral Commission ### 65. Staff of the Commission The appointment of officers and employees of the Electoral Commission shall be made by the Commission acting in consultation with the Public Service Commission.",
+      "score": 0.679,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## Electoral Commission ### 60. Electoral Commission **(1)** There shall be an Electoral Commission which shall consist of a Chairperson, a Deputy Chairperson and five other members appointed by the President with the approval of Parliament.",
+      "score": 0.678,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    }
+  ],
+  "text_evidence": {
+    "text": "The Uganda Police Force issued an official communication recruiting polling constables before 10 October 2025.",
+    "raw_text": "The Uganda Police Force issued an official communication recruiting polling constables before 10 October 2025.",
+    "char_count": 110,
+    "truncated": false,
+    "content_hash": "4ff6c017ff6796463a925cb05ea62a5adb2290754ead87334eb533efb6f8ef28"
+  },
+  "sub_claims": [
+    {
+      "claim_id": "c1",
+      "text": "The Uganda Police Force issued an official communication recruiting polling constables before 10 October 2025.",
+      "source_span": "The Uganda Police Force issued an official communication recruiting polling constables before 10 October 2025.",
+      "entities": [
+        "Uganda Police Force"
+      ],
+      "search_hints": [
+        "Uganda Police Force polling constables recruitment October 2025",
+        "Uganda Police recruitment polling constables"
+      ]
+    }
+  ],
+  "claim_verdicts": [
+    {
+      "sub_claim": {
+        "claim_id": "c1",
+        "text": "The Uganda Police Force issued an official communication recruiting polling constables before 10 October 2025.",
+        "source_span": "The Uganda Police Force issued an official communication recruiting polling constables before 10 October 2025.",
+        "entities": [
+          "Uganda Police Force"
+        ],
+        "search_hints": [
+          "Uganda Police Force polling constables recruitment October 2025",
+          "Uganda Police recruitment polling constables"
+        ]
+      },
+      "verdict": {
+        "category": "unverified",
+        "confidence": 0.0,
+        "explanation": "The text claims: \"The Uganda Police Force issued an official communication recruiting polling constables before 10 October 2025.\"\n  Evidence:     5 sources \u2014 Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023, Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023 (+3 more)\n  Assessment:   No relevant evidence was found in the controlled corpus regarding the recruitment of polling constables or official communications by the Uganda Police Force.\n  Verdict:      UNVERIFIED (confidence 0.00)",
+        "citations": [
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          }
+        ]
+      },
+      "assessment": "No relevant evidence was found in the controlled corpus regarding the recruitment of polling constables or official communications by the Uganda Police Force.",
+      "evidence": [
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## Chapter Three \u2013 Citizenship ### 17. Duties of a citizen **(2)** It is the duty of all able-bodied citizens to undergo military training for the defence of this Constitution and the protection of the territorial integrity of Uganda whenever called upon to do so; and the State shall ensure that facilities are available for such training.",
+          "score": 0.682,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## The President ### 102. Qualifications and disqualifications of the President **(1)** A person is qualified for election as President if that person\u2014 - **(a)** is a citizen of Uganda by birth; - **(b)** is a registered voter; and - **(c)** has completed a minimum formal education of Advanced Level standard or its equivalent.",
+          "score": 0.681,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## Electoral Commission ### 68. Voting at elections and referenda **(3)** A candidate is entitled to be present in person or through his or her representatives or polling agents at the polling station throughout the period of voting, counting of the votes and ascertaining of the results of the poll.",
+          "score": 0.679,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## Electoral Commission ### 65. Staff of the Commission The appointment of officers and employees of the Electoral Commission shall be made by the Commission acting in consultation with the Public Service Commission.",
+          "score": 0.679,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## Electoral Commission ### 60. Electoral Commission **(1)** There shall be an Electoral Commission which shall consist of a Chairperson, a Deputy Chairperson and five other members appointed by the President with the approval of Parliament.",
+          "score": 0.678,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        }
+      ],
+      "tool_calls": [
+        {
+          "name": "query_corpus",
+          "arguments": {
+            "query": "polling constables recruitment Uganda Police Force"
+          },
+          "ok": true,
+          "hits": 5,
+          "new_hits": 5
+        },
+        {
+          "name": "query_corpus",
+          "arguments": {
+            "query": "polling constables recruitment Uganda Police Force",
+            "top_k": 5
+          },
+          "ok": true,
+          "hits": 5,
+          "new_hits": 0
+        }
+      ],
+      "iterations": 2,
+      "stop_reason": "no_progress"
+    }
+  ],
+  "memory_reuse_allowed": false
+}

@@ -1,0 +1,238 @@
+﻿{
+  "id": "cca472d27dba4c5fbdd4dee33c9020a4",
+  "claim": {
+    "text": "Uganda won the 2026 FIFA World Cup."
+  },
+  "status": "completed",
+  "steps_taken": 4,
+  "created_at": "2026-10-23 17:37:41.304546+00:00",
+  "completed_at": "2026-10-23 17:37:41.304546+00:00",
+  "mode": "corpus-only",
+  "analysis": null,
+  "verdict": {
+    "category": "unverified",
+    "confidence": 0.0,
+    "explanation": "No testable claims were found in the submitted text.\nThe text makes 1 testable claim: 1 unverified.\nOverall verdict: UNVERIFIED\n\n  1. UNVERIFIED (0.00)  \"Uganda won the 2026 FIFA World Cup.\"",
+    "citations": [
+      {
+        "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+        "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+        "source_type": "ULII / Laws.Africa",
+        "provenance": "ULII / Laws.Africa",
+        "metadata": {
+          "source_type": "query_corpus"
+        }
+      }
+    ]
+  },
+  "evidence": [
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## The President ### 103. Election of the President **(6)** The candidate who obtains the highest number of votes in an election under clause (5) of this Article shall be declared elected President. **(6a)** Notwithstanding the provisions of clauses (4) and (6) of this Article, where, in a presidential election only one candidate is nominated, after the close of nominations, the Electoral Commission shall declare that candidate elected unopposed.",
+      "score": 0.581,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## The President ### 104. Challenging a presidential election **(4)** Where no petition is filed within the time prescribed under clause (2) of this Article, or where a petition having been filed, is dismissed by the Supreme Court, the candidate declared elected shall conclusively be taken to have been duly elected as President.",
+      "score": 0.548,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## The President ### 103. Election of the President **(1)** The election of the President shall be by universal adult suffrage through a secret ballot.",
+      "score": 0.546,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## The President ### 98. President of Uganda **(2)** The President shall take precedence over all persons in Uganda, and in descending order, the Vice President, the Speaker and the Chief Justice shall take precedence over all other persons in Uganda.",
+      "score": 0.544,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## The President ### 105. Tenure of office of the President **(1)** A person elected President under this Constitution shall, subject to clause (3) of this Article, hold office for a term of five years.",
+      "score": 0.544,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    }
+  ],
+  "text_evidence": {
+    "text": "Uganda won the 2026 FIFA World Cup.",
+    "raw_text": "Uganda won the 2026 FIFA World Cup.",
+    "char_count": 35,
+    "truncated": false,
+    "content_hash": "b7ecb1e9ea17b0d0d7f8c69db8904973275ac3394d6695d79936a4a93cc920f1"
+  },
+  "sub_claims": [
+    {
+      "claim_id": "c1",
+      "text": "Uganda won the 2026 FIFA World Cup.",
+      "source_span": "Uganda won the 2026 FIFA World Cup.",
+      "entities": [
+        "Uganda",
+        "FIFA World Cup"
+      ],
+      "search_hints": [
+        "2026 FIFA World Cup winner",
+        "Uganda 2026 FIFA World Cup"
+      ]
+    }
+  ],
+  "claim_verdicts": [
+    {
+      "sub_claim": {
+        "claim_id": "c1",
+        "text": "Uganda won the 2026 FIFA World Cup.",
+        "source_span": "Uganda won the 2026 FIFA World Cup.",
+        "entities": [
+          "Uganda",
+          "FIFA World Cup"
+        ],
+        "search_hints": [
+          "2026 FIFA World Cup winner",
+          "Uganda 2026 FIFA World Cup"
+        ]
+      },
+      "verdict": {
+        "category": "unverified",
+        "confidence": 0.0,
+        "explanation": "The text claims: \"Uganda won the 2026 FIFA World Cup.\"\n  Evidence:     5 sources \u2014 Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023, Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023 (+3 more)\n  Assessment:   No relevant evidence concerning the FIFA World Cup was found in the controlled corpus.\n  Verdict:      UNVERIFIED (confidence 0.00)",
+        "citations": [
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          }
+        ]
+      },
+      "assessment": "No relevant evidence concerning the FIFA World Cup was found in the controlled corpus.",
+      "evidence": [
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## The President ### 103. Election of the President **(6)** The candidate who obtains the highest number of votes in an election under clause (5) of this Article shall be declared elected President. **(6a)** Notwithstanding the provisions of clauses (4) and (6) of this Article, where, in a presidential election only one candidate is nominated, after the close of nominations, the Electoral Commission shall declare that candidate elected unopposed.",
+          "score": 0.581,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## The President ### 104. Challenging a presidential election **(4)** Where no petition is filed within the time prescribed under clause (2) of this Article, or where a petition having been filed, is dismissed by the Supreme Court, the candidate declared elected shall conclusively be taken to have been duly elected as President.",
+          "score": 0.548,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## The President ### 103. Election of the President **(1)** The election of the President shall be by universal adult suffrage through a secret ballot.",
+          "score": 0.546,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## The President ### 98. President of Uganda **(2)** The President shall take precedence over all persons in Uganda, and in descending order, the Vice President, the Speaker and the Chief Justice shall take precedence over all other persons in Uganda.",
+          "score": 0.544,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## The President ### 105. Tenure of office of the President **(1)** A person elected President under this Constitution shall, subject to clause (3) of this Article, hold office for a term of five years.",
+          "score": 0.544,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        }
+      ],
+      "tool_calls": [
+        {
+          "name": "query_corpus",
+          "arguments": {
+            "query": "2026 FIFA World Cup winner"
+          },
+          "ok": true,
+          "hits": 5,
+          "new_hits": 5
+        }
+      ],
+      "iterations": 2,
+      "stop_reason": "final_answer"
+    }
+  ],
+  "memory_reuse_allowed": false
+}
