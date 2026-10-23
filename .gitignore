@@ -65,3 +65,4 @@ knowledge/indexes/*
 
 docs/appendices/
 docs/truthlens_final_engineering_report_template.tex
+embeddings.db
