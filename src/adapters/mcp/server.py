@@ -1,8 +1,9 @@
 """The TruthLens MCP server.
 
-`build_mcp_server` turns a `McpToolset` into an MCP server that speaks
-JSON-RPC 2.0 over stdio. It exposes four read-only tools, two resources
-and one prompt:
+`build_mcp_server` turns a `McpToolset` into an MCP server. Locally it
+speaks JSON-RPC 2.0 over stdio; the same server can be hosted over
+Streamable HTTP so remote MCP clients can connect to it. It exposes four
+read-only tools, two resources and one prompt:
 
 - `verify_claim` — run the bounded investigation workflow over a text;
 - `search_corpus` — search the controlled corpus directly;
@@ -40,8 +41,11 @@ from typing import Annotated, Callable, TypeVar
 
 import anyio
 from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from pydantic import Field, StringConstraints
+from starlette.requests import Request
+from starlette.responses import JSONResponse
 
 from src.adapters.mcp.schemas import (
     MCP_MAX_INPUT_CHARS,
@@ -118,11 +122,28 @@ def build_mcp_server(
     server_name: str = SERVER_NAME,
     server_version: str = SERVER_VERSION,
     call_timeout_seconds: float = DEFAULT_CALL_TIMEOUT_SECONDS,
+    host: str = "127.0.0.1",
+    port: int = 8000,
+    streamable_http_path: str = "/mcp",
+    stateless_http: bool = False,
+    dns_rebinding_protection: bool = True,
 ) -> FastMCP:
-    """Build the TruthLens MCP server over `toolset`."""
+    """Build the TruthLens MCP server over `toolset`.
+
+    The HTTP arguments are ignored while the server is running over stdio;
+    they only configure the Streamable HTTP listener used by a hosted
+    deployment. `host`/`port` are the bind address, not the public URL.
+    """
     server = FastMCP(
         name=server_name,
         instructions=INSTRUCTIONS,
+        host=host,
+        port=port,
+        streamable_http_path=streamable_http_path,
+        stateless_http=stateless_http,
+        transport_security=TransportSecuritySettings(
+            enable_dns_rebinding_protection=dns_rebinding_protection
+        ),
     )
     # FastMCP 1.x has no `version` argument, so the value the handshake
     # reports is set on the low-level server it wraps. mcp 2.x takes
@@ -131,6 +152,16 @@ def build_mcp_server(
     _register_tools(server, toolset, call_timeout_seconds)
     _register_resources(server, toolset, call_timeout_seconds)
     _register_prompts(server)
+
+    @server.custom_route("/health", methods=["GET"])
+    async def health(_: Request) -> JSONResponse:
+        """Liveness probe for the host's health check.
+
+        It is registered on the Starlette app the HTTP transport builds,
+        so it is only served when the MCP server is running over HTTP.
+        """
+        return JSONResponse({"status": "ok", "service": server_name})
+
     return server
 
 

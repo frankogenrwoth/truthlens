@@ -237,6 +237,11 @@ class Container(containers.DeclarativeContainer):
         toolset=mcp_toolset,
         server_version=SERVER_VERSION,
         call_timeout_seconds=settings.provided.mcp_call_timeout_seconds,
+        host=settings.provided.app_host,
+        port=settings.provided.app_port,
+        streamable_http_path=settings.provided.mcp_http_path,
+        stateless_http=settings.provided.mcp_stateless_http,
+        dns_rebinding_protection=settings.provided.mcp_dns_rebinding_protection,
     )
 
     # --- Use cases ---

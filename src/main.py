@@ -14,12 +14,15 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import hmac
 import json
 import sys
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
+from starlette.datastructures import Headers
+from starlette.responses import JSONResponse
 
 from src.adapters.api.router import build_api_router
 from src.config import Settings, load_settings
@@ -195,13 +198,17 @@ def _format_investigation(result) -> str:
     return "\n".join(lines)
 
 
-def _run_mcp_server(settings: Settings) -> None:
-    """Run the MCP server over stdio.
+def _run_mcp_server(settings: Settings, transport: str = "stdio") -> None:
+    """Run the MCP server over stdio or a network transport.
 
-    From this point on stdout belongs to the protocol, so nothing is
-    written there: diagnostics go to stderr. The interaction port is
-    pinned to the non-interactive implementation — a server that asked a
-    question on stdin would corrupt the stream it is speaking on.
+    Over stdio, stdout belongs to the protocol, so nothing is written
+    there: diagnostics go to stderr. The interaction port is pinned to the
+    non-interactive implementation — a server that asked a question on
+    stdin would corrupt the stream it is speaking on.
+
+    Over HTTP, the same read-only server is served by uvicorn. A bearer
+    token can be required with `MCP_API_KEY`; the health probe is always
+    left open so the platform can check liveness without a credential.
     """
     container = Container()
     container.settings.override(settings)
@@ -213,7 +220,65 @@ def _run_mcp_server(settings: Settings) -> None:
         # error, so it is reported and the process stops.
         print(f"ERROR: {exc}", file=sys.stderr)
         sys.exit(2)
-    server.run()
+
+    if transport == "stdio":
+        server.run()
+        return
+
+    import uvicorn
+
+    if transport == "streamable-http":
+        app = server.streamable_http_app()
+        path = settings.mcp_http_path
+    else:  # sse
+        app = server.sse_app()
+        path = "/sse"
+
+    if settings.mcp_api_key:
+        app = _BearerTokenMiddleware(app, settings.mcp_api_key)
+        auth = "bearer token required"
+    else:
+        auth = "PUBLIC — set MCP_API_KEY to require a bearer token"
+
+    print(
+        f"TruthLens MCP ({transport}) listening on "
+        f"http://{settings.app_host}:{settings.app_port}{path} — {auth}",
+        file=sys.stderr,
+        flush=True,
+    )
+    uvicorn.run(
+        app,
+        host=settings.app_host,
+        port=settings.app_port,
+        log_level=settings.log_level.lower(),
+    )
+
+
+class _BearerTokenMiddleware:
+    """Require `Authorization: Bearer <MCP_API_KEY>` on the MCP endpoint.
+
+    The health route is exempt so a platform health check does not need
+    the secret. This is deliberately a single shared operator token, not
+    user authentication: it stops a public URL from spending the model
+    key, and nothing more.
+    """
+
+    def __init__(self, app, token: str) -> None:
+        self.app = app
+        self.token = token
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] == "http" and scope.get("path") != "/health":
+            provided = Headers(scope=scope).get("authorization", "")
+            if not hmac.compare_digest(provided, f"Bearer {self.token}"):
+                response = JSONResponse(
+                    {"detail": "Unauthorized"},
+                    status_code=401,
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+                await response(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -254,9 +319,18 @@ def main(argv: list[str] | None = None) -> None:
         "--mcp",
         action="store_true",
         help=(
-            "run as an MCP server over stdio instead of running a claim "
+            "run as an MCP server instead of running a claim "
             "(read-only surface: verify a claim, search the corpus, read "
-            "stored cases)"
+            "stored cases). Use --mcp-transport to choose stdio or HTTP"
+        ),
+    )
+    parser.add_argument(
+        "--mcp-transport",
+        choices=("stdio", "streamable-http", "sse"),
+        default=None,
+        help=(
+            "MCP transport (default: MCP_TRANSPORT, or stdio). Use "
+            "streamable-http for a hosted deployment"
         ),
     )
     args = parser.parse_args(argv)
@@ -272,7 +346,20 @@ def main(argv: list[str] | None = None) -> None:
     # stdin, and `not sys.stdin.isatty()` would otherwise send it to
     # uvicorn.
     if args.mcp:
-        _run_mcp_server(settings)
+        transport = (args.mcp_transport or settings.mcp_transport).strip().lower()
+        if transport not in {"stdio", "streamable-http", "sse"}:
+            print(
+                f"ERROR: unsupported MCP transport {transport!r}; "
+                "choose stdio, streamable-http or sse",
+                file=sys.stderr,
+            )
+            sys.exit(2)
+        settings = dataclasses.replace(
+            settings,
+            app_host=args.host or settings.app_host,
+            app_port=args.port or settings.app_port,
+        )
+        _run_mcp_server(settings, transport)
         return
 
     if args.serve or (args.claim is None and not sys.stdin.isatty()):
