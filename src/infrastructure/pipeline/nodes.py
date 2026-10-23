@@ -69,6 +69,7 @@ from src.domain.verdict_text import (
     overall_category,
 )
 from src.infrastructure.approval import ApprovalResult, require_approval
+from src.infrastructure.guardrails import GuardrailService
 from src.infrastructure.pipeline.agent_tools import (
     TOOL_CRITIC,
     TOOL_QUERY_CORPUS,
@@ -129,6 +130,9 @@ class InvestigationState(TypedDict, total=False):
     # Never evidence, citations, agent instructions or a reduced fan-out input.
     historical_case_context: list[HistoricalCaseContext]
     historical_memory_status: str
+    # Guardrail classification flag and rejection reason
+    guardrail_rejected: bool
+    guardrail_reason: str | None
     # --- multi-claim pipeline ---
     text: str | None
     text_evidence: TextEvidence | None
@@ -194,7 +198,11 @@ class SummaryModel(BaseModel):
     summary: str = ""
 
 
-def build_text_evidence_node(*, max_chars: int = 20_000) -> NodeCallable:
+def build_text_evidence_node(
+    *,
+    max_chars: int = 20_000,
+    guardrail: GuardrailService | None = None,
+) -> NodeCallable:
     """Node 1 — normalize the submitted text into `TextEvidence`.
 
     Deterministic and LLM-free: nothing here interprets the text, it only
@@ -205,9 +213,13 @@ def build_text_evidence_node(*, max_chars: int = 20_000) -> NodeCallable:
     An empty or whitespace-only input raises: a submission with nothing in
     it is a caller error, not a run that should quietly produce an
     unverified verdict.
-    """
 
-    # TODO: add an llm call to ensure that this evidence is based on law we should remove certain types of evidence retrieval like if this is a known meme pattern or has known prompt injection characteristics we should stop at this point reject immediately. this is only to help lawyers certain cases sexual etc should be removed ["I have a beautiful friend do you think i should marry them"  this should not be alowed]
+    If a guardrail is provided, it runs after normalization to check for
+    inappropriate content (meme patterns, prompt injection, personal advice,
+    sexual content, etc.). Inappropriate content flags `guardrail_rejected`
+    with the reason so the pipeline can gracefully resolve to an unverified
+    verdict without failing unhandled.
+    """
 
     def text_evidence(state: dict[str, Any]) -> dict[str, Any]:
         raw = state.get("text")
@@ -221,6 +233,31 @@ def build_text_evidence_node(*, max_chars: int = 20_000) -> NodeCallable:
         normalized = _normalize_text(raw)
         truncated = len(normalized) > max_chars
         clipped = normalized[:max_chars] if truncated else normalized
+
+        # Run guardrail check on normalized text
+        if guardrail is not None:
+            result = guardrail.check(clipped)
+            if not result.allowed:
+                reason = result.reason or "Content is not appropriate for verification."
+                return {
+                    "text": clipped,
+                    "guardrail_rejected": True,
+                    "guardrail_reason": reason,
+                    "sub_claims": [],
+                    "claim_verdicts": [],
+                    "historical_case_context": [],
+                    "historical_memory_status": "disabled",
+                    "text_evidence": TextEvidence(
+                        text=clipped,
+                        raw_text=raw,
+                        char_count=len(normalized),
+                        truncated=truncated,
+                        content_hash=hashlib.sha256(clipped.encode("utf-8")).hexdigest(),
+                    ),
+                    "steps": 1,
+                    "trace": [{"node": "text_evidence", "guardrail": "rejected", "reason": reason}],
+                }
+
         return {
             "text": clipped,
             # Reset caller-supplied/stale context for every new investigation.
@@ -255,6 +292,13 @@ def build_extract_claims_node(
     """
 
     def extract_claims(state: dict[str, Any]) -> dict[str, Any]:
+        if state.get("guardrail_rejected"):
+            return {
+                "sub_claims": [],
+                "steps": 0,
+                "trace": [{"node": "extract_claims", "claims": 0, "status": "guardrail_rejected"}],
+            }
+
         text_evidence = state.get("text_evidence")
         text = (
             text_evidence.text
@@ -579,6 +623,35 @@ def build_combine_verdicts_node(llm: LLMPort, prompts: PromptStore) -> NodeCalla
         # persistence side effect, not a step of the investigation.
         steps = int(state.get("steps") or 0) + 1
 
+        if state.get("guardrail_rejected"):
+            reason = (
+                state.get("guardrail_reason")
+                or "Content is not appropriate for verification."
+            )
+            verdict = Verdict(
+                category=VerdictCategory.UNVERIFIED,
+                confidence=None,
+                explanation=f"Submission rejected: {reason}",
+                citations=[],
+            )
+            return {
+                "verdict": verdict,
+                "evidence": [],
+                "claim_verdicts": [],
+                "investigation": _build_investigation(
+                    state, verdict, [], [], steps_taken=steps
+                ),
+                "steps": 1,
+                "trace": [
+                    {
+                        "node": "combine_verdicts",
+                        "claims": 0,
+                        "status": "guardrail_rejected",
+                        "reason": reason,
+                    }
+                ],
+            }
+
         if not attached:
             verdict = Verdict(
                 category=VerdictCategory.UNVERIFIED,
@@ -708,7 +781,7 @@ def build_store_document_node(
             "store_record_id": None,
             "trace": [{"node": "save_verdict"}],
         }
-        if investigation is None:
+        if investigation is None or state.get("guardrail_rejected"):
             return {**base, "store_status": "skipped"}
 
         if approval_enabled:
