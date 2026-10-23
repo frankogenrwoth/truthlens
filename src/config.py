@@ -124,6 +124,19 @@ class Settings:
     # unattended runs cannot be asked and proceed on the gate's default.
     tool_approval_required: bool = False
 
+    # --- MCP-style interface ---
+    #
+    # The MCP server is an additional, read-only surface: it can verify a
+    # claim and read stored cases, but it cannot write. These settings
+    # narrow what a client may ask it for. `mcp_allowed_modes` defaults to
+    # the controlled corpus alone, so an MCP client triggers no outbound
+    # web call unless the operator opts in.
+    mcp_allowed_modes: list[str] = field(default_factory=lambda: ["corpus-only"])
+    mcp_max_top_k: int = 10
+    mcp_max_list_limit: int = 50
+    mcp_call_timeout_seconds: float = 120.0
+    mcp_expose_stored_investigations: bool = True
+
     sqlite_path: str = "data/truthlens.db"
 
     @property
@@ -217,6 +230,13 @@ def load_settings(env_file: Path | str | None = None) -> Settings:
             os.getenv("ALLOWED_TOOLS"), ["query_corpus", "query_web", "critic"]
         ),
         tool_approval_required=_bool(os.getenv("TOOL_APPROVAL_REQUIRED"), False),
+        mcp_allowed_modes=_list(os.getenv("MCP_ALLOWED_MODES"), ["corpus-only"]),
+        mcp_max_top_k=_int(os.getenv("MCP_MAX_TOP_K"), 10),
+        mcp_max_list_limit=_int(os.getenv("MCP_MAX_LIST_LIMIT"), 50),
+        mcp_call_timeout_seconds=_float(os.getenv("MCP_CALL_TIMEOUT_SECONDS"), 120.0),
+        mcp_expose_stored_investigations=_bool(
+            os.getenv("MCP_EXPOSE_STORED_INVESTIGATIONS"), True
+        ),
         sqlite_path=os.getenv("DATABASE_URL", "data/truthlens.db")
         .replace("sqlite:///", "", 1),
     )
