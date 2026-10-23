@@ -35,6 +35,7 @@ from src.application.interfaces import (
 from src.config import AgentBudget
 from src.domain.models import Investigation, RetrievalMode
 from src.infrastructure.checkpointer import resolve_checkpointer
+from src.infrastructure.guardrails import GuardrailService
 from src.infrastructure.pipeline.agent_tools import Critic
 from src.infrastructure.pipeline.graph import build_pipeline_graph
 from src.infrastructure.tool_gateway import ToolGateway
@@ -114,6 +115,7 @@ class LangChainTextAdapter(ClaimAnalysisWorkflow):
         critic: Critic | None = None,
         allowed_tools: list[str] | None = None,
         historical_memory_enabled: bool = True,
+        guardrail: GuardrailService | None = None,
     ) -> None:
         self._interaction = interaction or NonInteractiveUserInteraction()
         self._store = store
@@ -135,6 +137,7 @@ class LangChainTextAdapter(ClaimAnalysisWorkflow):
                 critic=critic,
                 allowed_tools=allowed_tools,
                 historical_memory_enabled=historical_memory_enabled,
+                guardrail=guardrail,
             )
             for mode in RetrievalMode
         }

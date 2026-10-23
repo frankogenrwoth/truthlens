@@ -353,6 +353,46 @@ class TextEvidenceNodeTest(unittest.TestCase):
         with self.assertRaises(TypeError):
             self._node()({"text": 42})
 
+    def test_guardrail_allows_appropriate_content(self) -> None:
+        guardrail = Mock()
+        from src.infrastructure.guardrails import GuardrailResult
+        guardrail.check.return_value = GuardrailResult.pass_()
+
+        out = self._node(guardrail=guardrail)({"text": "Uganda has 146 districts."})
+        self.assertEqual(out["text"], "Uganda has 146 districts.")
+        guardrail.check.assert_called_once_with("Uganda has 146 districts.")
+
+    def test_guardrail_rejects_inappropriate_content(self) -> None:
+        guardrail = Mock()
+        from src.infrastructure.guardrails import GuardrailResult, RejectionCategory
+        guardrail.check.return_value = GuardrailResult.reject(
+            category=RejectionCategory.PERSONAL_ADVICE,
+            reason="Personal advice requests are not permitted.",
+        )
+
+        out = self._node(guardrail=guardrail)({
+            "text": "I have a beautiful friend do you think i should marry them"
+        })
+        self.assertTrue(out.get("guardrail_rejected"))
+        self.assertEqual(
+            out.get("guardrail_reason"), "Personal advice requests are not permitted."
+        )
+
+    def test_combine_verdicts_handles_guardrail_rejection(self) -> None:
+        node = build_combine_verdicts_node(MockLLMClient(), PROMPTS)
+        state = {
+            "guardrail_rejected": True,
+            "guardrail_reason": "Personal advice requests are not permitted.",
+            "text": "I have a beautiful friend do you think i should marry them",
+            "claim_verdicts": [],
+            "steps": 1,
+        }
+        out = node(state)
+        self.assertIs(out["verdict"].category, VerdictCategory.UNVERIFIED)
+        self.assertIn("Submission rejected", out["verdict"].explanation)
+        self.assertIn("Personal advice requests are not permitted", out["verdict"].explanation)
+        self.assertEqual(out["investigation"].status.value, "completed")
+
 
 # --- extract_claims ------------------------------------------------------
 
