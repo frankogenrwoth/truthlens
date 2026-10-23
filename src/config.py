@@ -153,6 +153,11 @@ class Settings:
     # not for an endpoint holding a paid model key.
     mcp_api_key: str = ""
 
+    # --- Content guardrail ---
+    # The guardrail runs before claim extraction to reject inappropriate
+    # submissions early. It uses an LLM call to classify content.
+    guardrail_enabled: bool = True
+
     sqlite_path: str = "data/truthlens.db"
 
     @property
@@ -262,6 +267,7 @@ def load_settings(env_file: Path | str | None = None) -> Settings:
             os.getenv("MCP_DNS_REBINDING_PROTECTION"), False
         ),
         mcp_api_key=os.getenv("MCP_API_KEY", "").strip(),
+        guardrail_enabled=_bool(os.getenv("GUARDRAIL_ENABLED"), True),
         sqlite_path=os.getenv("DATABASE_URL", "data/truthlens.db")
         .replace("sqlite:///", "", 1),
     )

@@ -388,10 +388,14 @@ def main(argv: list[str] | None = None) -> None:
         print("ERROR: Claim-verification workflow is not available — nothing to run.",
               file=sys.stderr)
         sys.exit(1)
-    result = container.service().execute(
-        args.claim,
-        mode=RetrievalMode(args.mode),
-    )
+    try:
+        result = container.service().execute(
+            args.claim,
+            mode=RetrievalMode(args.mode),
+        )
+    except Exception as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        sys.exit(1)
     # Raw JSON by default, report on request. The formatter is a lossy view:
     # it drops `stop_reason`, `tool_calls` and the raw text, which are what
     # you actually need while tuning the agent's budgets. `--report` is still
