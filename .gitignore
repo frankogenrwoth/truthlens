@@ -62,3 +62,6 @@ knowledge/indexes/*
 !knowledge/raw/.gitkeep
 !knowledge/processed/.gitkeep
 !knowledge/indexes/.gitkeep
+
+docs/appendices/
+docs/truthlens_final_engineering_report_template.tex
