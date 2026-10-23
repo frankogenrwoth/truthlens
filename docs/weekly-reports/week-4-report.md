@@ -5,6 +5,12 @@
 **GROUP NAME: GROUP L EVENING**
 **WEEK FOCUS: Tools and Function Calling**
 
+> **Historical report:** This records functionality, names, and test results as
+> reported for Week 4 (25 September 2026); it is not a description of the
+> current implementation. See the [current technical tool catalogue](../tool-catalogue.md)
+> for today's registry and behavior. The original plain-language Week 4
+> overview is preserved in the [historical catalogue](../tools/archive/tool-catalogue-week4.md).
+
 | NAME | REGISTRATION NUMBER |
 |---|---|
 | OGENRWOTH JIM FRANK | 23/U/16562/PS |
@@ -22,7 +28,8 @@ and tested the whole tool surface against failure and authorization conditions.
 
 **Tool catalogue and schemas.** Three tools are now defined, documented and implemented, each with
 a written contract covering purpose, input schema, output schema, authorization and failure
-behaviour. The catalogue is published at `docs/tools/tool-catalogue.md`.
+behaviour. The Week 4 overview is preserved at
+[`docs/tools/archive/tool-catalogue-week4.md`](../tools/archive/tool-catalogue-week4.md).
 
 | Tool | Category | Side effect | Authorization |
 |---|---|---|---|
@@ -198,7 +205,7 @@ rather than an unexamined capability.
 |---|---|
 | GitHub repository | https://github.com/frankogenrwoth/truthlens |
 | ClickUp project board | https://sharing.clickup.com/1200440000000617/t/h/123tcvwd54x/KSAFYP6K05ZVD5U |
-| Tool catalogue and schemas | `docs/tools/tool-catalogue.md` |
+| Tool catalogue and schemas | [`docs/tools/archive/tool-catalogue-week4.md`](../tools/archive/tool-catalogue-week4.md) |
 | `store_document` tool and approval gate | documented in commit `ae4226b`; `src/infrastructure/pipeline/nodes.py`, `src/infrastructure/tool_gateway.py`, `src/domain/permissions.py` |
 | Test plan | `docs/testing/tool-test-plan.md` |
 | Test results | `docs/testing/tool-test-results.md` |
