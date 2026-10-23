@@ -27,6 +27,7 @@ from src.infrastructure.embedding_client import (
     GeminiEmbeddingClient,
     MockEmbeddingClient,
 )
+from src.infrastructure.guardrails import GuardrailService
 from src.infrastructure.investigation_store import SqliteInvestigationStore
 from src.infrastructure.llm_client import (
     GeminiLLMClient,
@@ -174,6 +175,14 @@ class Container(containers.DeclarativeContainer):
     # agent calls, not a separate service.
     critic = providers.Singleton(Critic, llm=llm, prompts=prompt_loader)
 
+    # --- Content guardrail ---
+    guardrail = providers.Singleton(
+        GuardrailService,
+        llm=llm,
+        prompt=prompt_loader,
+        enabled=settings.provided.guardrail_enabled,
+    )
+
     # --- Claim-verification workflow (LangGraph pipeline) ---
     langchain_text_adapter = providers.Singleton(
         LangChainTextAdapter,
@@ -186,6 +195,7 @@ class Container(containers.DeclarativeContainer):
         budget=agent_budget,
         critic=critic,
         allowed_tools=settings.provided.allowed_tools,
+        guardrail=guardrail,
     )
 
     # --- MCP-style interface (read-only) ---
@@ -207,6 +217,7 @@ class Container(containers.DeclarativeContainer):
         critic=critic,
         allowed_tools=settings.provided.allowed_tools,
         historical_memory_enabled=False,
+        guardrail=guardrail,
     )
 
     # The store is handed to the MCP surface for *reading* only. Setting
