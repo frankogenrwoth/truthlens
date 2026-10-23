@@ -30,6 +30,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import struct
+from array import array
 from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Any
@@ -73,8 +74,14 @@ def _pack_embedding(vector: list[float]) -> bytes:
     return struct.pack(f"<{len(vector)}f", *vector)
 
 
-def _unpack_embedding(blob: bytes) -> list[float]:
-    return list(struct.unpack(f"<{len(blob) // 4}f", blob))
+def _unpack_embedding(blob: bytes) -> array:
+    # `array` keeps the vector at 4 bytes/dimension instead of materialising
+    # one Python float object per value. A 3,072-dimension corpus of a few
+    # thousand chunks otherwise costs hundreds of MB just to decode, which
+    # matters on a small hosted instance.
+    vector = array("f")
+    vector.frombytes(blob)
+    return vector
 
 
 def _is_complete_hash(value: str) -> bool:
@@ -412,19 +419,26 @@ class SqliteEmbeddingStore(AbstractContextManager["SqliteEmbeddingStore"]):
             "indexed_at": row["indexed_at"],
         }
 
-    def all_chunks(self) -> list[dict[str, Any]]:
+    def all_chunks(
+        self, *, include_original_text: bool = False
+    ) -> list[dict[str, Any]]:
         """Return every chunk (with decoded embedding) in reading order.
 
         Read path for the Week-3 retriever: caller runs similarity scoring
-        over the returned `embedding` lists locally. Each chunk carries its
-        `metadata` (parsed source header) and `original_text` (full source
-        document) joined from `sources`, so a matched embedding points back to
-        its source metadata and original text.
+        over the returned `embedding` arrays locally. Each chunk carries its
+        `metadata` (parsed source header) and, when explicitly requested,
+        `original_text` (the full source document) joined from `sources`.
+
+        `original_text` is off by default because it repeats a whole source
+        document on every chunk row. A 5,000-chunk corpus can hold gigabytes
+        of duplicated strings if every caller asks for it; a ranking pass
+        only needs the embedding and the metadata.
         """
+        original_column = ", s.original_text" if include_original_text else ""
         rows = self._raw.execute(
             "SELECT c.id, c.source, c.heading_path, c.chunk_index, c.text, "
             "       c.embedding, c.model, c.dimensions, c.content_hash, "
-            "       s.title, s.metadata, s.original_text "
+            f"       s.title, s.metadata{original_column} "
             "FROM chunks c LEFT JOIN sources s ON s.source = c.source "
             "ORDER BY c.source, c.chunk_index"
         ).fetchall()
@@ -441,7 +455,9 @@ class SqliteEmbeddingStore(AbstractContextManager["SqliteEmbeddingStore"]):
                 "content_hash": row["content_hash"],
                 "title": row["title"] or "",
                 "metadata": json.loads(row["metadata"] or "{}"),
-                "original_text": row["original_text"] or "",
+                "original_text": (
+                    row["original_text"] or "" if include_original_text else ""
+                ),
             }
             for row in rows
         ]

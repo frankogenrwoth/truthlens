@@ -81,7 +81,6 @@ from src.infrastructure.pipeline.agent_tools import (
 )
 from src.infrastructure.tool_gateway import ToolGateway
 
-
 PROMPT_CLAIM_EXTRACTOR = "claim_extractor"
 PROMPT_CLAIM_AGENT = "claim_agent"
 PROMPT_VERDICT_COMBINER = "verdict_combiner"
@@ -153,7 +152,12 @@ class InvestigationState(TypedDict, total=False):
 #: Keys the `Send` fan-out injects into each task's state. Excluding them
 #: keeps the *shared* run-level claim untouched, so every branch reads the
 #: document and only ever writes its own verdict.
-FANOUT_KEYS = (FANOUT_CLAIM_ID, FANOUT_CLAIM_TEXT, FANOUT_CLAIM_SPAN, FANOUT_CLAIM_HINTS)
+FANOUT_KEYS = (
+    FANOUT_CLAIM_ID,
+    FANOUT_CLAIM_TEXT,
+    FANOUT_CLAIM_SPAN,
+    FANOUT_CLAIM_HINTS,
+)
 
 
 class SubClaimModel(BaseModel):
@@ -202,6 +206,8 @@ def build_text_evidence_node(*, max_chars: int = 20_000) -> NodeCallable:
     it is a caller error, not a run that should quietly produce an
     unverified verdict.
     """
+
+    # TODO: add an llm call to ensure that this evidence is based on law we should remove certain types of evidence retrieval like if this is a known meme pattern or has known prompt injection characteristics we should stop at this point reject immediately. this is only to help lawyers certain cases sexual etc should be removed ["I have a beautiful friend do you think i should marry them"  this should not be alowed]
 
     def text_evidence(state: dict[str, Any]) -> dict[str, Any]:
         raw = state.get("text")
@@ -333,7 +339,8 @@ def build_analyze_claim_node(
         context = _execution_context(state)
         permissions = context.permissions
         specs = build_tool_specs(
-            permissions, allowed=list(allowed_tools) if allowed_tools is not None else None
+            permissions,
+            allowed=list(allowed_tools) if allowed_tools is not None else None,
         )
         if not budget.critic_enabled:
             specs = [spec for spec in specs if spec.name != TOOL_CRITIC]
@@ -345,9 +352,7 @@ def build_analyze_claim_node(
         )
         allowed_names = {spec.name for spec in specs}
 
-        messages = _agent_messages(
-            prompts.get(PROMPT_CLAIM_AGENT), sub_claim, context
-        )
+        messages = _agent_messages(prompts.get(PROMPT_CLAIM_AGENT), sub_claim, context)
         evidence: list[EvidenceDocument] = []
         seen: set[str] = set()
         call_log: list[dict[str, Any]] = []
@@ -402,8 +407,7 @@ def build_analyze_claim_node(
                     # forbids it. Either way the reason goes in the trace,
                     # so the run can be explained without re-reading state.
                     refusal = (
-                        f"{call.name} is not available in "
-                        f"{context.mode.value!r} mode."
+                        f"{call.name} is not available in {context.mode.value!r} mode."
                     )
                     call_log.append(_call_entry(call, ok=False, error=refusal))
                     messages.append(
@@ -546,9 +550,7 @@ def build_analyze_claim_node(
     return analyze_claim
 
 
-def build_combine_verdicts_node(
-    llm: LLMPort, prompts: PromptStore
-) -> NodeCallable:
+def build_combine_verdicts_node(llm: LLMPort, prompts: PromptStore) -> NodeCallable:
     """Node 4 — aggregate the per-claim verdicts into one document verdict.
 
     The category and the confidence are **deterministic**: a pure function
@@ -638,7 +640,8 @@ def build_historical_memory_node(
     def historical_memory(state: dict[str, Any]) -> dict[str, Any]:
         text_evidence = state.get("text_evidence")
         claim_text = (
-            text_evidence.text if text_evidence is not None
+            text_evidence.text
+            if text_evidence is not None
             else str(state.get("text") or state.get("claim") or "")
         )
         context: list[HistoricalCaseContext] = []
@@ -648,23 +651,35 @@ def build_historical_memory_node(
             )
             # Copy only the bounded, minimal projection into plain state data.
             # No domain-object serialization changes are needed at interrupts.
-            context = [HistoricalCaseContext(
-                record_id=match.record_id, claim_text=match.claim.text,
-                created_at=match.created_at.isoformat(), score=match.score,
-                matched_terms=list(match.matched_terms), trust="untrusted_context",
-            ) for match in matches[:5]]
+            context = [
+                HistoricalCaseContext(
+                    record_id=match.record_id,
+                    claim_text=match.claim.text,
+                    created_at=match.created_at.isoformat(),
+                    score=match.score,
+                    matched_terms=list(match.matched_terms),
+                    trust="untrusted_context",
+                )
+                for match in matches[:5]
+            ]
             status = "available" if context else "empty"
         except Exception:  # noqa: BLE001 -- optional memory must not lose a verdict
             status = "failed"
             # Never log exception text/tracebacks: they may contain private data.
-            _LOGGER.warning("Historical memory retrieval failed; verification result preserved.")
+            _LOGGER.warning(
+                "Historical memory retrieval failed; verification result preserved."
+            )
         return {
             "historical_case_context": context,
             "historical_memory_status": status,
-            "trace": [{
-                "node": "historical_memory", "status": status,
-                "cases": len(context), "trust": "untrusted_context",
-            }],
+            "trace": [
+                {
+                    "node": "historical_memory",
+                    "status": status,
+                    "cases": len(context),
+                    "trust": "untrusted_context",
+                }
+            ],
         }
 
     return historical_memory
@@ -799,7 +814,9 @@ def _build_sub_claims(
                 text=text,
                 source_span=span,
                 entities=[str(item) for item in raw.entities if str(item).strip()],
-                search_hints=[str(item) for item in raw.search_hints if str(item).strip()],
+                search_hints=[
+                    str(item) for item in raw.search_hints if str(item).strip()
+                ],
             )
         )
         if len(sub_claims) >= max_claims:
@@ -818,7 +835,11 @@ def _fanout_sub_claim(state: dict[str, Any]) -> SubClaim:
     text = state.get(FANOUT_CLAIM_TEXT) or state.get("claim") or ""
     claim_id = str(state.get(FANOUT_CLAIM_ID) or "c1")
     original = next(
-        (claim for claim in state.get("sub_claims") or [] if claim.claim_id == claim_id),
+        (
+            claim
+            for claim in state.get("sub_claims") or []
+            if claim.claim_id == claim_id
+        ),
         None,
     )
     return SubClaim(
@@ -891,7 +912,7 @@ def _forced_verdict(
             content=(
                 "You have used your search budget. Based on the evidence "
                 f'gathered so far, settle this claim: "{claim}". Answer now '
-                'with the JSON verdict. If that evidence does not settle the '
+                "with the JSON verdict. If that evidence does not settle the "
                 'claim, say "unverified".'
             ),
         )
@@ -1064,8 +1085,10 @@ def _build_investigation(
     now = datetime.now(timezone.utc)
     context = _execution_context(state)
     text_evidence = state.get("text_evidence")
-    raw = text_evidence.raw_text if text_evidence is not None else str(
-        state.get("text") or state.get("claim") or ""
+    raw = (
+        text_evidence.raw_text
+        if text_evidence is not None
+        else str(state.get("text") or state.get("claim") or "")
     )
     return Investigation(
         id=uuid.uuid4().hex,

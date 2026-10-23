@@ -1,0 +1,66 @@
+# Render Blueprint for the hosted TruthLens MCP server.
+#
+# The service speaks MCP Streamable HTTP at /mcp and exposes /health for
+# Render's health check. stdio is intentionally not used here: a Render web
+# service has to listen on $PORT to be reachable.
+#
+# Deploy this Blueprint from the branch that contains the remote-MCP
+# changes. With no `branch` field, Render follows the Blueprint's branch,
+# so the same file works before and after the merge.
+services:
+  - type: web
+    name: truthlens-mcp
+    runtime: python
+    plan: free
+    region: oregon
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m src --mcp --mcp-transport streamable-http --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.7"
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+
+      # Real answers need a Gemini key. Without one the app falls back to
+      # the offline mock clients and the corpus index is treated as drifted.
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: LLM_API_KEY
+        sync: false
+      - key: MODEL_NAME
+        value: gemini-3.5-flash-lite
+      - key: EMBEDDING_MODEL
+        value: gemini-embedding-2
+      - key: EMBEDDING_DIMENSIONS
+        value: "3072"
+      - key: EMBEDDING_DB_PATH
+        value: embeddings.db
+
+      # Corpus-only is the safe default. Add `grounded` only after setting
+      # TAVILY_API_KEY, which lets remote clients trigger web searches.
+      - key: MCP_ALLOWED_MODES
+        value: corpus-only
+      - key: TAVILY_API_KEY
+        sync: false
+
+      # The endpoint is public unless this is set. Render prompts for the
+      # value because `sync: false` keeps it out of git.
+      - key: MCP_API_KEY
+        sync: false
+      - key: MCP_TRANSPORT
+        value: streamable-http
+      - key: MCP_HTTP_PATH
+        value: /mcp
+      - key: MCP_STATELESS_HTTP
+        value: "true"
+      - key: MCP_DNS_REBINDING_PROTECTION
+        value: "false"
+
+      # Free instances have an ephemeral filesystem: investigation history
+      # is lost on restart. The MCP surface is read-only, so this only
+      # affects the optional get/list tools.
+      - key: DATABASE_URL
+        value: sqlite:///data/truthlens.db

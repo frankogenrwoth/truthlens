@@ -115,7 +115,30 @@ python -m src --approve-tools "Uganda is one of the largest coffee producers in 
 
 # Start the HTTP API — interactive docs at http://localhost:8000/docs
 python -m src --serve --reload
+
+# Run the MCP server locally over stdio
+python -m src --mcp
 ```
+
+### Run the MCP server over HTTP
+
+A hosted MCP client cannot speak stdio, so the same read-only server can be
+served over MCP Streamable HTTP:
+
+```bash
+# Local HTTP endpoint at http://localhost:8000/mcp (health at /health)
+MCP_API_KEY=dev-secret python -m src --mcp --mcp-transport streamable-http
+
+# A public deployment must bind the platform's port
+MCP_API_KEY="$MCP_API_KEY" python -m src --mcp \
+  --mcp-transport streamable-http --host 0.0.0.0 --port "${PORT:-8000}"
+```
+
+When `MCP_API_KEY` is set, clients must send
+`Authorization: Bearer <token>`. Without it the endpoint is public — fine for
+a short local test, not for a URL that holds a paid model key. See
+[Deploying the MCP server on Render](docs/operations/render-deployment.md)
+for the Render service settings and client configuration.
 
 ### Human approval
 

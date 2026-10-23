@@ -137,6 +137,22 @@ class Settings:
     mcp_call_timeout_seconds: float = 120.0
     mcp_expose_stored_investigations: bool = True
 
+    # Transport used by `python -m src --mcp`. stdio is the local default;
+    # a hosted deployment must use streamable-http so the endpoint is
+    # reachable over the network.
+    mcp_transport: str = "stdio"
+    mcp_http_path: str = "/mcp"
+    mcp_stateless_http: bool = True
+    # Render terminates TLS in front of the process and forwards a public
+    # Host header, so the SDK's localhost-only DNS-rebinding allow-list
+    # would reject every request. Operators can turn protection back on
+    # when they front the service with a known host.
+    mcp_dns_rebinding_protection: bool = False
+    # Optional bearer token for the public HTTP endpoint. Without it the
+    # MCP surface is unauthenticated, which is fine for a short demo but
+    # not for an endpoint holding a paid model key.
+    mcp_api_key: str = ""
+
     sqlite_path: str = "data/truthlens.db"
 
     @property
@@ -194,7 +210,9 @@ def load_settings(env_file: Path | str | None = None) -> Settings:
     return Settings(
         app_env=os.getenv("APP_ENV", "development"),
         app_host=os.getenv("APP_HOST", "0.0.0.0"),
-        app_port=_int(os.getenv("APP_PORT"), 8000),
+        # Render and most PaaS providers inject PORT; APP_PORT remains the
+        # local override and the fallback when PORT is absent.
+        app_port=_int(os.getenv("PORT") or os.getenv("APP_PORT"), 8000),
         log_level=os.getenv("LOG_LEVEL", "INFO"),
         cors_origins=_list(os.getenv("CORS_ORIGINS"), ["http://localhost:3000"]),
         llm_provider=provider,
@@ -237,6 +255,13 @@ def load_settings(env_file: Path | str | None = None) -> Settings:
         mcp_expose_stored_investigations=_bool(
             os.getenv("MCP_EXPOSE_STORED_INVESTIGATIONS"), True
         ),
+        mcp_transport=os.getenv("MCP_TRANSPORT", "stdio").strip().lower(),
+        mcp_http_path=os.getenv("MCP_HTTP_PATH", "/mcp"),
+        mcp_stateless_http=_bool(os.getenv("MCP_STATELESS_HTTP"), True),
+        mcp_dns_rebinding_protection=_bool(
+            os.getenv("MCP_DNS_REBINDING_PROTECTION"), False
+        ),
+        mcp_api_key=os.getenv("MCP_API_KEY", "").strip(),
         sqlite_path=os.getenv("DATABASE_URL", "data/truthlens.db")
         .replace("sqlite:///", "", 1),
     )

@@ -31,6 +31,10 @@ data/
 *.db
 *.sqlite3
 
+# Render's free filesystem is ephemeral, so the generated corpus index ships
+# with the deployment branch. Everything else matching *.db stays ignored.
+!embeddings.db
+
 # Logs
 *.log
 logs/
@@ -58,3 +62,7 @@ knowledge/indexes/*
 !knowledge/raw/.gitkeep
 !knowledge/processed/.gitkeep
 !knowledge/indexes/.gitkeep
+
+docs/appendices/
+docs/truthlens_final_engineering_report_template.tex
+embeddings.db
