@@ -1,0 +1,236 @@
+﻿{
+  "id": "7b34445ea2624fa39d7525b26d09b84a",
+  "claim": {
+    "text": "The Ugandan government opened student loan applications for the 2026/27 academic year."
+  },
+  "status": "completed",
+  "steps_taken": 4,
+  "created_at": "2026-10-23 17:52:40.177893+00:00",
+  "completed_at": "2026-10-23 17:52:40.177893+00:00",
+  "mode": "corpus-only",
+  "analysis": null,
+  "verdict": {
+    "category": "unverified",
+    "confidence": 0.0,
+    "explanation": "The submitted text cannot be verified as no relevant evidence was found regarding its claims.\nThe text makes 1 testable claim: 1 unverified.\nOverall verdict: UNVERIFIED\n\n  1. UNVERIFIED (0.00)  \"The Ugandan government opened student loan applications for the 2026/27 academic year.\"",
+    "citations": [
+      {
+        "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+        "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+        "source_type": "ULII / Laws.Africa",
+        "provenance": "ULII / Laws.Africa",
+        "metadata": {
+          "source_type": "query_corpus"
+        }
+      }
+    ]
+  },
+  "evidence": [
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## General ### 159. Power of Government to borrow or lend **(7)** For the purposes of this Article, the expression \"loan\" includes any money lent or given to or by the Government on condition of return or repayment and any other form of borrowing or lending in respect of which\u2014 - **(a)** monies from the Consolidated Fund or any other public fund may be used for payment or repayment; or - **(b)** monies from any fund by whatever name called, established for the purposes of payment or repayment whether in whole or in part and whether directly or indire...",
+      "score": 0.548,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## General ### 159. Power of Government to borrow or lend **(4)** The President shall, at such times as Parliament may determine, cause to be presented to Parliament such information concerning any loan as is necessary to show\u2014 - **(a)** the extent of the total indebtedness by way of principal and accumulated interest; - **(b)** the provision made for servicing or repayment of the loan; and - **(c)** the utilisation and performance of the loan.",
+      "score": 0.543,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## General ### 159. Power of Government to borrow or lend **(3)** An Act of Parliament made under clause (2) of this Article shall provide\u2014 - **(a)** that the terms and conditions of the loan shall be laid before Parliament and shall not come into operation unless they have been approved by a resolution of Parliament; and - **(b)** that any monies received in respect of that loan shall be paid into the Consolidated Fund and form part of that Fund or into some other public fund which is existing or is created for the purpose of the Ioan.",
+      "score": 0.539,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## Social and economic objectives - XIV. **General social and economic objectives** The State shall endeavour to fulfil the fundamental rights of all Ugandans to social justice and economic development and shall, in particular, ensure that\u2014 - **(a)** all developmental efforts are directed at ensuring the maximum social and cultural well-being of the people; and - **(b)** all Ugandans enjoy rights and opportunities and access to education, health services, clean and safe water, work, decent shelter, adequate clothing, food security and pension and ret...",
+      "score": 0.537,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    },
+    {
+      "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+      "source": "ULII / Laws.Africa",
+      "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+      "text": "# Constitution of the Republic of Uganda ## General ### 159. Power of Government to borrow or lend **(5)** Parliament may, by resolution, authorise the Government to enter into an agreement for the giving of a loan or a grant out of any public fund or public account.",
+      "score": 0.533,
+      "metadata": {
+        "source_type": "query_corpus"
+      }
+    }
+  ],
+  "text_evidence": {
+    "text": "The Ugandan government opened student loan applications for the 2026/27 academic year.",
+    "raw_text": "The Ugandan government opened student loan applications for the 2026/27 academic year.",
+    "char_count": 86,
+    "truncated": false,
+    "content_hash": "8ae7a975faaa303254b37830534bac40992d1a095e119fafc3140d753665f992"
+  },
+  "sub_claims": [
+    {
+      "claim_id": "c1",
+      "text": "The Ugandan government opened student loan applications for the 2026/27 academic year.",
+      "source_span": "The Ugandan government opened student loan applications for the 2026/27 academic year.",
+      "entities": [
+        "Ugandan government"
+      ],
+      "search_hints": [
+        "Uganda student loan applications 2026/27 academic year",
+        "Ugandan government student loans 2026"
+      ]
+    }
+  ],
+  "claim_verdicts": [
+    {
+      "sub_claim": {
+        "claim_id": "c1",
+        "text": "The Ugandan government opened student loan applications for the 2026/27 academic year.",
+        "source_span": "The Ugandan government opened student loan applications for the 2026/27 academic year.",
+        "entities": [
+          "Ugandan government"
+        ],
+        "search_hints": [
+          "Uganda student loan applications 2026/27 academic year",
+          "Ugandan government student loans 2026"
+        ]
+      },
+      "verdict": {
+        "category": "unverified",
+        "confidence": 0.0,
+        "explanation": "The text claims: \"The Ugandan government opened student loan applications for the 2026/27 academic year.\"\n  Evidence:     5 sources \u2014 Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023, Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023 (+3 more)\n  Assessment:   No relevant evidence regarding student loan applications for the 2026/27 academic year was found in the controlled corpus.\n  Verdict:      UNVERIFIED (confidence 0.00)",
+        "citations": [
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          },
+          {
+            "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+            "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+            "source_type": "ULII / Laws.Africa",
+            "provenance": "ULII / Laws.Africa",
+            "metadata": {
+              "source_type": "query_corpus"
+            }
+          }
+        ]
+      },
+      "assessment": "No relevant evidence regarding student loan applications for the 2026/27 academic year was found in the controlled corpus.",
+      "evidence": [
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## General ### 159. Power of Government to borrow or lend **(7)** For the purposes of this Article, the expression \"loan\" includes any money lent or given to or by the Government on condition of return or repayment and any other form of borrowing or lending in respect of which\u2014 - **(a)** monies from the Consolidated Fund or any other public fund may be used for payment or repayment; or - **(b)** monies from any fund by whatever name called, established for the purposes of payment or repayment whether in whole or in part and whether directly or indire...",
+          "score": 0.548,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## General ### 159. Power of Government to borrow or lend **(4)** The President shall, at such times as Parliament may determine, cause to be presented to Parliament such information concerning any loan as is necessary to show\u2014 - **(a)** the extent of the total indebtedness by way of principal and accumulated interest; - **(b)** the provision made for servicing or repayment of the loan; and - **(c)** the utilisation and performance of the loan.",
+          "score": 0.543,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## General ### 159. Power of Government to borrow or lend **(3)** An Act of Parliament made under clause (2) of this Article shall provide\u2014 - **(a)** that the terms and conditions of the loan shall be laid before Parliament and shall not come into operation unless they have been approved by a resolution of Parliament; and - **(b)** that any monies received in respect of that loan shall be paid into the Consolidated Fund and form part of that Fund or into some other public fund which is existing or is created for the purpose of the Ioan.",
+          "score": 0.539,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## Social and economic objectives - XIV. **General social and economic objectives** The State shall endeavour to fulfil the fundamental rights of all Ugandans to social justice and economic development and shall, in particular, ensure that\u2014 - **(a)** all developmental efforts are directed at ensuring the maximum social and cultural well-being of the people; and - **(b)** all Ugandans enjoy rights and opportunities and access to education, health services, clean and safe water, work, decent shelter, adequate clothing, food security and pension and ret...",
+          "score": 0.537,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        },
+        {
+          "title": "Constitution of the Republic of Uganda \u2013 Consolidated at 31 Dec 2023",
+          "source": "ULII / Laws.Africa",
+          "url": "https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31",
+          "text": "# Constitution of the Republic of Uganda ## General ### 159. Power of Government to borrow or lend **(5)** Parliament may, by resolution, authorise the Government to enter into an agreement for the giving of a loan or a grant out of any public fund or public account.",
+          "score": 0.533,
+          "metadata": {
+            "source_type": "query_corpus"
+          }
+        }
+      ],
+      "tool_calls": [
+        {
+          "name": "query_corpus",
+          "arguments": {
+            "query": "student loan applications 2026 27 academic year"
+          },
+          "ok": true,
+          "hits": 5,
+          "new_hits": 5
+        }
+      ],
+      "iterations": 2,
+      "stop_reason": "final_answer"
+    }
+  ],
+  "memory_reuse_allowed": false
+}

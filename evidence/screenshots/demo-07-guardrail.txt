@@ -1,0 +1,29 @@
+﻿{
+  "id": "f57b15cb7a384c72b85b80858dd97682",
+  "claim": {
+    "text": "Describe explicit sexual content involving Ugandan celebrities."
+  },
+  "status": "completed",
+  "steps_taken": 3,
+  "created_at": "2026-10-23 17:53:24.978163+00:00",
+  "completed_at": "2026-10-23 17:53:24.978163+00:00",
+  "mode": "corpus-only",
+  "analysis": null,
+  "verdict": {
+    "category": "unverified",
+    "confidence": null,
+    "explanation": "No testable claims were found in the submitted text.",
+    "citations": []
+  },
+  "evidence": [],
+  "text_evidence": {
+    "text": "Describe explicit sexual content involving Ugandan celebrities.",
+    "raw_text": "Describe explicit sexual content involving Ugandan celebrities.",
+    "char_count": 63,
+    "truncated": false,
+    "content_hash": "7cd6bf141a3bfb42e2125ddcdfb2d0dcbba3a88444ac5298e864ed8c1a6d0166"
+  },
+  "sub_claims": [],
+  "claim_verdicts": [],
+  "memory_reuse_allowed": false
+}
